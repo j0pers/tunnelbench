@@ -16,11 +16,13 @@ address reserved for documentation) and the container's host name with `host-1`.
 `note` were not kept. The tool line was shortened by hand: the run used a build made from the
 v0.1.0 code just before the tag, whose commit is not in this repository.
 
-To reproduce on Linux (other systems may route only 127.0.0.1 to loopback):
+To reproduce, from a clone of this repository on Linux (`inspect` reads Linux `/proc`, and other
+systems may route only 127.0.0.1 to loopback). On macOS or Windows, run the same commands inside
+`docker run --rm -it -v "$PWD":/src -w /src golang:1.27 bash`.
 
 ```bash
 go build -o tunnelbench . && go build -o demo-proxy ./internal/demo
-./demo-proxy -files 127.0.0.2:18081 &
+./demo-proxy -files 127.0.0.2:18081 & demo=$!
 ./tunnelbench inspect static  --role worker --process demo-proxy --label note=local-demo
 ./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
 printf '127.0.0.1\n18080\ndemo\ndemo\nhttp://127.0.0.2:18081/100MiB.bin\n' |
@@ -29,4 +31,5 @@ printf '127.0.0.1\n18080\ndemo\ndemo\nhttp://127.0.0.2:18081/100MiB.bin\n' |
 ./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
 ./tunnelbench report --run results/tunnelbench-*-5c.json $(for f in results/inspect-*.json; do printf -- '--inspect %s ' "$f"; done)
 cd results && ../tunnelbench redact --keep-labels note tunnelbench-*-5c.json inspect-*.json report-*.md
+kill $demo
 ```

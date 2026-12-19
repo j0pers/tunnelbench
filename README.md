@@ -42,8 +42,20 @@ Building from source needs Go 1.26 or newer; there are no dependencies outside t
 
 ## Quick start
 
-You need a proxy you are allowed to test, its credentials, and an HTTP(S) file server reachable
-from the proxy's exit that serves a large file (e.g. 100 MiB) without compression or redirects.
+**Try it without a proxy** (Go needed): a demo HTTP CONNECT proxy and file server on 127.0.0.1.
+
+```bash
+# terminal 1 (Ctrl+C stops it): proxy on 127.0.0.1:18080, user demo, password demo
+go run github.com/j0pers/tunnelbench/internal/demo@latest
+
+# terminal 2: Enter for the mode, then 127.0.0.1, 18080, demo, demo, http://127.0.0.1:18081/100MiB.bin
+tunnelbench --workload slow --protocol http --clients 3 --connections-per-client 2 \
+  --mbps-per-client 4 --max-error-rate 0.005 --startup 3s --duration 20s --results-dir results
+```
+
+**Against your proxy**, you need one you are allowed to test, its credentials, and an HTTP(S) file
+server reachable from the proxy's exit that serves a large file (e.g. 100 MiB) without compression
+or redirects.
 
 ```bash
 tunnelbench --version
@@ -51,8 +63,10 @@ tunnelbench --direct --clients 5 --duration 2m     # control run: straight to th
 tunnelbench --clients 5 --duration 2m              # the same load through the proxy
 ```
 
-Each run asks for the proxy host, port, username, password (hidden) and the file URL, then for any
-workload option you did not give (Enter accepts the default shown). It prints the plan, runs a
+On a terminal each run asks for what the flags did not give: mode, workload and protocol, then the
+proxy host, port, username, password (hidden) and the file URL, then the workload options (Enter
+accepts the default shown). A `--direct` run asks only for the file URL and the workload options;
+[docs/usage.md](docs/usage.md#what-it-asks) lists every question. Each run prints the plan, runs a
 preflight, shows progress, and writes `tunnelbench-<run_id>-<N>c.txt` and `.json` to `results/`
 next to the tunnelbench binary (`--results-dir DIR` to choose another folder).
 
