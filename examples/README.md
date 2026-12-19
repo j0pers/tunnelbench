@@ -13,7 +13,8 @@ numbers say nothing about a real proxy or network.
 
 `redact` replaced the proxy address with `proxy-1.example`, the file server's with `192.0.2.1` (an
 address reserved for documentation) and the container's host name with `host-1`. Labels other than
-`note` were not kept.
+`note` were not kept. The tool line was shortened by hand: the run used a build made from the
+v0.1.0 code just before the tag, whose commit is not in this repository.
 
 To reproduce on Linux (other systems may route only 127.0.0.1 to loopback):
 
