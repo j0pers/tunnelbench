@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest something tunnelbench should measure, check or report
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What do you want to find out about your proxy that tunnelbench cannot tell you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: A flag, a workload, a check, a line in the report... and what it would show.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+      description: Other tools, scripts or manual steps you use for this.

@@ -1,0 +1,137 @@
+# tunnelbench
+
+Load and soak testing for HTTP CONNECT and SOCKS5 proxies: thousands of long-lived tunnels, every
+stall, truncation and reset counted.
+
+[![CI](https://github.com/j0pers/tunnelbench/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/j0pers/tunnelbench/actions/workflows/ci.yml?query=branch%3Amain)
+[![Go Reference](https://pkg.go.dev/badge/github.com/j0pers/tunnelbench.svg)](https://pkg.go.dev/github.com/j0pers/tunnelbench)
+[![License: MIT](https://img.shields.io/github/license/j0pers/tunnelbench)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/j0pers/tunnelbench)](go.mod)
+
+![A 13-second tunnelbench run through a local HTTP CONNECT proxy](docs/demo.gif)
+
+<sub>A short run through a local proxy on 127.0.0.1 ([how it was recorded](docs/demo.tape)).</sub>
+
+## Why
+
+k6, wrk and similar tools count requests per second. Proxies rarely fail that way: they fail
+after minutes, as tunnels that stall, bodies that end early, or a proxy that slowly runs out of
+memory or file descriptors. tunnelbench keeps thousands of real tunnels open through one proxy
+access, paces downloads through them, and reports every stall, truncation, reset and reconnect.
+
+## Install
+
+```bash
+go install github.com/j0pers/tunnelbench@latest
+```
+
+Or download a static binary for linux/amd64, linux/arm64 or darwin/arm64 from the
+[releases page](https://github.com/j0pers/tunnelbench/releases) and check it against
+`SHA256SUMS`, which lists every binary; check only the one you downloaded:
+
+```bash
+grep -- '-linux-amd64$' SHA256SUMS | sha256sum -c -        # macOS: shasum -a 256 -c -
+```
+
+Building from source needs Go 1.26 or newer; there are no dependencies outside the standard library.
+
+## Quick start
+
+You need a proxy you are allowed to test, its credentials, and an HTTP(S) file server reachable
+from the proxy's exit that serves a large file (e.g. 100 MiB) without compression or redirects.
+
+```bash
+tunnelbench --version
+tunnelbench --direct --clients 5 --duration 2m     # control run: straight to the file server
+tunnelbench --clients 5 --duration 2m              # the same load through the proxy
+```
+
+Each run asks for the proxy host, port, username, password (hidden) and the file URL, then for any
+workload option you did not give (Enter accepts the default shown). It prints the plan, runs a
+preflight, shows progress, and writes `tunnelbench-<run_id>-<N>c.txt` and `.json` to `results/`
+next to the tunnelbench binary (`--results-dir DIR` to choose another folder).
+
+**See a result:** [a redacted report from a local run](examples/report.public.md) (proxy, file server
+and tunnelbench on loopback addresses in one container; how it was made is in [examples/](examples/)).
+
+## Features
+
+- **Workloads:** `slow` (paced downloads per virtual customer), `hold` (mostly idle tunnels with
+  keep-alive probes; detects idle timeouts), `throughput` (unpaced, finds the maximum Mbit/s) and
+  `rate` (open loop: new tunnels per second, latency from the scheduled start).
+- **Protocols:** HTTP CONNECT with Basic auth, SOCKS5 with username/password; TLS to the target for https.
+- **`--direct` control run** straight to the file server, to prove the test bench is clean.
+- **`--steps` and knee detection:** grow the load within one run and get the capacity.
+- **`--repeat` and medians:** repeat a run and see how stable the result is.
+- **Generator self-check:** kernel TCP drops and memory pressure, CPU busy and steal; a suspect
+  generator makes the run `INVALID` instead of blaming the proxy.
+- **`inspect static | dynamic | diff`:** read-only snapshots of the proxy servers with
+  plain-language explanations, and what grew during the test.
+- **`report`:** one Markdown report combining a run with the server snapshots, with rule-based
+  hints about possible bottlenecks.
+- **`redact`:** shareable copies with host names, IPs, URLs and labels replaced.
+
+## Documentation
+
+- [Usage: flags, prompts, files](docs/usage.md)
+- [Workloads, steps, repeat and control runs](docs/workloads.md)
+- [inspect, report and redact](docs/inspect-and-report.md)
+- [Reading results: criteria, error rate, generator self-check](docs/reading-results.md)
+- [Example report (redacted)](examples/)
+
+## Recommended workflow
+
+1. **Inspect the servers** (worker/gateway and exit), once before the series:
+   `tunnelbench inspect static --role worker --process <proxy-binary>`.
+2. **Control run** with `--direct` and the parameters you plan to use. If it is not clean, fix
+   the generator host, file server or network first.
+3. **Find the knee** with a stepped run whose first step is well below the expected capacity:
+   `tunnelbench --steps 10,20,40,60,80 --step-duration 3m`.
+4. **Confirm** with a normal run at 70–80 % of that capacity, taking
+   `tunnelbench inspect dynamic --role worker --process <proxy-binary>` on each server right before
+   and right after it (`--repeat 3` shows how stable it is).
+5. **Report:** `tunnelbench report --run results/tunnelbench-<run_id>-<N>c.json --inspect <snapshot>.json ...`.
+6. **Redact before sharing:** `tunnelbench redact --keep-labels note <run>.json <snapshots>.json report-<run_id>.md`.
+
+## Statuses and exit codes
+
+| Status | Meaning | Exit code |
+|---|---|---|
+| `PASS` | Steady state completed and every pass criterion held | 0 |
+| `FAIL` | A criterion failed (or, stepped, a knee was found) | 1 |
+| `INVALID` | The generator self-check was suspect: the result describes the test bench, not the proxy | 3 |
+| `INCOMPLETE` | Interrupted, or steady state never reached; never passes | 130 |
+| — | Bad input, environment check or preflight failed; no workload ran | 2 |
+
+## Preparing the generator host
+
+- **Open files:** at least `tunnels + 129` file descriptors. The tool stops with the exact `ulimit`
+  command if the hard limit is too low; it never changes system limits.
+- **TCP memory (Linux):** slow tunnels keep their receive buffers full. All tunnels share
+  `net.ipv4.tcp_mem`; above its middle (pressure) value the kernel drops data and the proxy has to
+  retransmit, which looks like a proxy problem. The tool warns before the run and the self-check
+  flags it afterwards. Give the host enough RAM or raise `tcp_mem`, or split clients across hosts.
+- **Local ports:** `net.ipv4.ip_local_port_range` limits concurrent outbound connections to one
+  destination; the `rate` workload also leaves sockets in `TIME_WAIT`.
+- **Metered links:** a proxy's exit counts every byte twice (in and out). The default slow run moves
+  gigabytes (50 customers × 3 Mbit/s for 20 minutes ≈ 22.5 GB); the `throughput` workload stops at
+  `--max-bytes` (default 10 GB).
+
+## Responsible use
+
+Only test proxies you own or have written permission to test, and only through file servers you
+control. tunnelbench generates real load: it can degrade a service for its other users and run up
+traffic on metered links. Credentials are asked interactively,
+kept in memory only, and never written to the console, reports or logs; error text is scrubbed of
+them. Labels are written in plain text, so never put credentials there.
+
+## Limitations
+
+- The generator self-check and `inspect` read Linux `/proc` and `/sys`; on other systems the load
+  test runs but the kernel checks are not available, and `inspect` refuses to run.
+- One generator host per run. For more load, run several hosts and compare their reports.
+- HTTP/1.1 inside each tunnel; no HTTP/2 or compression.
+
+## License
+
+[MIT](LICENSE)

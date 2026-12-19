@@ -1,0 +1,35 @@
+# The README demo: a short run through a local HTTP CONNECT proxy to a local
+# file server, both on 127.0.0.1 (internal/demo). No real host is involved.
+# Regenerate from the repository root with:  vhs docs/demo.tape
+#
+# The proxy endpoint, credentials and file URL are always prompted for (never
+# flags); here they are piped from a file, so the prompts show no values.
+
+Output docs/demo.gif
+
+Set Shell "bash"
+Set FontSize 15
+Set Width 1400
+Set Height 760
+Set Padding 16
+Set TypingSpeed 25ms
+Set Theme "Catppuccin Mocha"
+
+Hide
+Type "export PS1='$ ' TZ=UTC D=/tmp/tunnelbench-demo; mkdir -p $D && go build -o $D/tunnelbench . && go build -o $D/demo-servers ./internal/demo && cd $D && rm -f results/tunnelbench-*.txt && (./demo-servers >/dev/null 2>&1 &) && printf '127.0.0.1\n18080\ndemo\ndemo\nhttp://127.0.0.1:18081/100MiB.bin\n' > answers && export PATH=$D:$PATH && sleep 1 && clear"
+Enter
+Sleep 15s
+Show
+
+Type "tunnelbench --clients 3 --connections-per-client 2 --mbps-per-client 4 --startup 3s --duration 10s --progress-interval 2s < answers | sed '/tunnelbench report/q'"
+Sleep 300ms
+Enter
+Sleep 15s
+Type "grep -E '^STATUS|^  payload .* avg|customers meeting' results/tunnelbench-*.txt"
+Sleep 300ms
+Enter
+Sleep 4s
+
+Hide
+Type "pkill -x demo-servers"
+Enter

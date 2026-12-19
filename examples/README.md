@@ -1,0 +1,31 @@
+# Example
+
+`report.public.md` is a combined report (`tunnelbench report`) after `tunnelbench redact`, from a
+**local run**: everything ran on loopback addresses inside one Linux container (2 CPUs), so the
+numbers say nothing about a real proxy or network.
+
+- proxy: the small HTTP CONNECT proxy in [`internal/demo`](../internal/demo) on 127.0.0.1, Basic auth
+- file server: the same program on 127.0.0.2, serving a 100 MiB file
+- load: 5 virtual customers x 2 tunnels at 4 Mbit/s each (20 Mbit/s in total), 5 s startup, 75 s
+  steady state, `slow` workload
+- server data: `inspect static` and `inspect dynamic` of the `demo-proxy` process before the run,
+  `inspect dynamic` after it
+
+`redact` replaced the proxy address with `proxy-1.example`, the file server's with `192.0.2.1` (an
+address reserved for documentation) and the container's host name with `host-1`. Labels other than
+`note` were not kept.
+
+To reproduce on Linux (other systems may route only 127.0.0.1 to loopback):
+
+```bash
+go build -o tunnelbench . && go build -o demo-proxy ./internal/demo
+./demo-proxy -files 127.0.0.2:18081 &
+./tunnelbench inspect static  --role worker --process demo-proxy --label note=local-demo
+./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
+printf '127.0.0.1\n18080\ndemo\ndemo\nhttp://127.0.0.2:18081/100MiB.bin\n' |
+  ./tunnelbench --clients 5 --connections-per-client 2 --mbps-per-client 4 --startup 5s \
+    --duration 75s --results-dir results --label note=local-demo
+./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
+./tunnelbench report --run results/tunnelbench-*-5c.json $(for f in results/inspect-*.json; do printf -- '--inspect %s ' "$f"; done)
+cd results && ../tunnelbench redact --keep-labels note tunnelbench-*-5c.json inspect-*.json report-*.md
+```

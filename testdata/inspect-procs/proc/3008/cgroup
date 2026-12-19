@@ -1,0 +1,2 @@
+2:cpu,cpuacct:/docker/aaa
+0::/kubepods/pod1

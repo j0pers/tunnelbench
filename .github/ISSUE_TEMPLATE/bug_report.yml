@@ -1,0 +1,73 @@
+name: Bug report
+description: tunnelbench gave a wrong result, crashed or did something unexpected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If the bug is a value that `tunnelbench redact` did not replace,
+        or a credential showing up anywhere, **do not open a public issue**: use
+        [private vulnerability reporting](https://github.com/j0pers/tunnelbench/security/advisories/new) instead.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `tunnelbench --version`
+      placeholder: tunnelbench v0.1.0 (commit abc1234, built 2026-12-20T10:00:00Z, go1.26.12)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Generator OS
+      description: OS, kernel and architecture of the host running tunnelbench (e.g. `uname -srm`)
+      placeholder: Linux 6.8.0-49-generic x86_64
+    validations:
+      required: true
+  - type: dropdown
+    id: proxy
+    attributes:
+      label: Proxy type
+      options:
+        - HTTP CONNECT
+        - SOCKS5
+        - none (--direct)
+        - not about a run (inspect, report, redact)
+    validations:
+      required: true
+  - type: input
+    id: proxy-software
+    attributes:
+      label: Proxy software (optional)
+      description: e.g. Squid 6.10, 3proxy, Dante, a custom worker
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command line. Credentials are asked at the prompt; never paste them here.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Redacted output
+      description: |
+        Console output, or the relevant part of a report. Run `tunnelbench redact` on reports first
+        and paste or attach only the `.public` copies.
+      render: text
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Before you submit
+      options:
+        - label: I ran `tunnelbench redact` on every attached report and attached only the `.public` copies
+          required: true
+        - label: The output above contains no credentials, host names or IP addresses I want to keep private
+          required: true

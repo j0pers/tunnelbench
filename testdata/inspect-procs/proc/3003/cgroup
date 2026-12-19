@@ -1,0 +1,4 @@
+5:memory:/system.slice/proxy.service
+4:cpu,cpuacct:/system.slice/proxy.service
+1:name=systemd:/system.slice/proxy.service
+0::/system.slice/proxy.service

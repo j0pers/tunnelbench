@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main] # pull requests run below; this avoids a second run per push
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20 # the race suite takes a few minutes; a hung test must not burn hours
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: make build
+      - name: Vet, format and staticcheck
+        run: make lint
+      - name: Test with the race detector
+        run: make test-race
