@@ -14,7 +14,7 @@
 
 ## Test setup
 
-- tool: tunnelbench v0.0.0-20261219022009-54aaab8f0682 (commit 54aaab8f0682, clean) go1.27.3
+- tool: tunnelbench v0.1.0 (built just before the tag from the same code) go1.27.3
 - generator: host-1, linux/arm64, kernel 5.15.49-linuxkit, 5 CPUs, 8.23 GB RAM
 - labels: note=local-demo
 

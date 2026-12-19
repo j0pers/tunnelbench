@@ -13,19 +13,25 @@ numbers say nothing about a real proxy or network.
 
 `redact` replaced the proxy address with `proxy-1.example`, the file server's with `192.0.2.1` (an
 address reserved for documentation) and the container's host name with `host-1`. Labels other than
-`note` were not kept.
+`note` were not kept. The tool line was shortened by hand: the run used a build made from the
+v0.1.0 code just before the tag, whose commit is not in this repository.
 
-To reproduce on Linux (other systems may route only 127.0.0.1 to loopback):
+To reproduce, from a clone of this repository on Linux (`inspect` reads Linux `/proc`, and other
+systems may route only 127.0.0.1 to loopback). On macOS or Windows, run the same commands inside
+`docker run --rm -it -v "$PWD":/src -w /src golang:1.27 bash`.
 
 ```bash
 go build -o tunnelbench . && go build -o demo-proxy ./internal/demo
-./demo-proxy -files 127.0.0.2:18081 &
-./tunnelbench inspect static  --role worker --process demo-proxy --label note=local-demo
-./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
+out=$(mktemp -d)                                     # a fresh folder for this run's files
+./demo-proxy -files 127.0.0.2:18081 & demo=$!
+./tunnelbench inspect static  --role worker --process demo-proxy --label note=local-demo --results-dir $out
+./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo --results-dir $out
 printf '127.0.0.1\n18080\ndemo\ndemo\nhttp://127.0.0.2:18081/100MiB.bin\n' |
   ./tunnelbench --clients 5 --connections-per-client 2 --mbps-per-client 4 --startup 5s \
-    --duration 75s --results-dir results --label note=local-demo
-./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
-./tunnelbench report --run results/tunnelbench-*-5c.json $(for f in results/inspect-*.json; do printf -- '--inspect %s ' "$f"; done)
-cd results && ../tunnelbench redact --keep-labels note tunnelbench-*-5c.json inspect-*.json report-*.md
+    --duration 75s --results-dir $out --label note=local-demo
+./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo --results-dir $out
+./tunnelbench report --run $out/tunnelbench-*-5c.json $(for f in $out/inspect-*.json; do printf -- '--inspect %s ' "$f"; done)
+./tunnelbench redact --keep-labels note $out/tunnelbench-*-5c.json $out/inspect-*.json $out/report-*.md
+kill $demo
+ls $out/*.public.*
 ```
