@@ -22,16 +22,21 @@ access, paces downloads through them, and reports every stall, truncation, reset
 ## Install
 
 ```bash
-go install github.com/j0pers/tunnelbench@latest
+go install github.com/j0pers/tunnelbench@latest     # into $(go env GOPATH)/bin; put it on your PATH
 ```
 
-Or download a static binary for linux/amd64, linux/arm64 or darwin/arm64 from the
-[releases page](https://github.com/j0pers/tunnelbench/releases) and check it against
-`SHA256SUMS`, which lists every binary; check only the one you downloaded:
+Or download a static binary for linux/amd64, linux/arm64 or darwin/arm64 and `SHA256SUMS` from the
+[releases page](https://github.com/j0pers/tunnelbench/releases). `SHA256SUMS` lists every binary,
+so check only the one you downloaded, then make it executable under a short name:
 
 ```bash
-grep -- '-linux-amd64$' SHA256SUMS | sha256sum -c -        # macOS: shasum -a 256 -c -
+grep -- '-linux-amd64$' SHA256SUMS | sha256sum -c -         # macOS: '-darwin-arm64$' and shasum -a 256 -c -
+chmod +x tunnelbench-*-linux-amd64 && mv tunnelbench-*-linux-amd64 /usr/local/bin/tunnelbench
 ```
+
+On macOS, a binary downloaded with a browser is quarantined and Gatekeeper refuses to run it (the
+binaries are not signed). After checking the checksum, clear the flag:
+`xattr -d com.apple.quarantine tunnelbench-v0.1.0-darwin-arm64`.
 
 Building from source needs Go 1.26 or newer; there are no dependencies outside the standard library.
 
