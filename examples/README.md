@@ -22,14 +22,16 @@ systems may route only 127.0.0.1 to loopback). On macOS or Windows, run the same
 
 ```bash
 go build -o tunnelbench . && go build -o demo-proxy ./internal/demo
+out=$(mktemp -d)                                     # a fresh folder for this run's files
 ./demo-proxy -files 127.0.0.2:18081 & demo=$!
-./tunnelbench inspect static  --role worker --process demo-proxy --label note=local-demo
-./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
+./tunnelbench inspect static  --role worker --process demo-proxy --label note=local-demo --results-dir $out
+./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo --results-dir $out
 printf '127.0.0.1\n18080\ndemo\ndemo\nhttp://127.0.0.2:18081/100MiB.bin\n' |
   ./tunnelbench --clients 5 --connections-per-client 2 --mbps-per-client 4 --startup 5s \
-    --duration 75s --results-dir results --label note=local-demo
-./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo
-./tunnelbench report --run results/tunnelbench-*-5c.json $(for f in results/inspect-*.json; do printf -- '--inspect %s ' "$f"; done)
-cd results && ../tunnelbench redact --keep-labels note tunnelbench-*-5c.json inspect-*.json report-*.md
+    --duration 75s --results-dir $out --label note=local-demo
+./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo --results-dir $out
+./tunnelbench report --run $out/tunnelbench-*-5c.json $(for f in $out/inspect-*.json; do printf -- '--inspect %s ' "$f"; done)
+./tunnelbench redact --keep-labels note $out/tunnelbench-*-5c.json $out/inspect-*.json $out/report-*.md
 kill $demo
+ls $out/*.public.*
 ```
