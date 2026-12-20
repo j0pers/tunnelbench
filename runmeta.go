@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -464,25 +465,22 @@ func (r *Runner) clockTag(elapsed time.Duration) string {
 	return fmtClock(elapsed)
 }
 
-// versionText is the --version output.
-func versionText() string {
-	t := toolInfo()
-	c := t.VCSRevision
-	if len(c) > 12 {
-		c = c[:12]
+// versionText is the --version output: the commit and build date only when
+// known (a "go install module@vX.Y.Z" build has neither).
+func versionText(t ToolInfo) string {
+	var parts []string
+	if c := t.VCSRevision; c != "" {
+		if len(c) > 12 {
+			c = c[:12]
+		}
+		if t.VCSModified != nil && *t.VCSModified {
+			c += "-dirty"
+		}
+		parts = append(parts, "commit "+c)
 	}
-	if c == "" {
-		c = "unknown"
+	if date := cmp.Or(t.BuildDate, t.VCSTime); date != "" {
+		parts = append(parts, "built "+date)
 	}
-	if t.VCSModified != nil && *t.VCSModified {
-		c += "-dirty"
-	}
-	date := t.BuildDate
-	if date == "" {
-		date = t.VCSTime
-	}
-	if date == "" {
-		date = "unknown"
-	}
-	return fmt.Sprintf("%s %s (commit %s, built %s, %s)\n", toolName, t.Version, c, date, t.GoVersion)
+	parts = append(parts, t.GoVersion)
+	return fmt.Sprintf("%s %s (%s)\n", toolName, t.Version, strings.Join(parts, ", "))
 }

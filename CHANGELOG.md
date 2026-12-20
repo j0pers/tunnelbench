@@ -19,6 +19,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** without a terminal, standard input is no longer read: the five piped lines (host,
   port, username, password, file URL) are replaced by the flags and the password sources above.
 
+### Fixed
+
+- `--version` of a `go install ...@vX.Y.Z` build prints `tunnelbench vX.Y.Z (go1.27.x)` instead of
+  `commit unknown, built unknown`; the commit and build date are shown only when known.
+
 - **Breaking:** reports are written to `results/` in the current directory by default, no longer
   next to the binary (after `go install` that was `~/go/bin/results`). Pass
   `--results-dir DIR` to keep the old location. Every run and `inspect` ends with the absolute
