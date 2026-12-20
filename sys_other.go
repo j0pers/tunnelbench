@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package main
 
@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Only Linux (the generator host) and macOS are supported targets. On other
+// Linux (the generator host), macOS and Windows are the supported targets. On other
 // platforms the tool builds but refuses to read a password it cannot hide.
 
 func fdLimit() (cur, max uint64, err error) { return 0, 0, errors.New("unsupported platform") }

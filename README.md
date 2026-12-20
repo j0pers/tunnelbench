@@ -30,12 +30,13 @@ the proxy for its other users and count against metered links. See
 go install github.com/j0pers/tunnelbench@latest     # into $(go env GOBIN), or $(go env GOPATH)/bin; put it on PATH
 ```
 
-Or download a static binary for linux/amd64, linux/arm64 or darwin/arm64 and `SHA256SUMS` from the
+Or download a static binary for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 or
+windows/amd64 and `SHA256SUMS` from the
 [releases page](https://github.com/j0pers/tunnelbench/releases). `SHA256SUMS` lists every binary,
 so check only the one you downloaded, then make it executable under a short name:
 
 ```bash
-p=linux-amd64                                        # or linux-arm64, darwin-arm64
+p=linux-amd64                                        # or linux-arm64, darwin-amd64, darwin-arm64
 grep -- "-$p\$" SHA256SUMS | sha256sum -c -          # macOS: shasum -a 256 -c - instead of sha256sum -c -
 chmod +x tunnelbench-*-$p
 xattr -d com.apple.quarantine tunnelbench-*-$p      # macOS, browser downloads only (see below)
@@ -45,6 +46,17 @@ sudo mv tunnelbench-*-$p /usr/local/bin/tunnelbench  # or, without sudo, any dir
 On macOS a browser marks downloads as quarantined, and Gatekeeper refuses to run them because the
 binaries are not signed; the `xattr` line clears that flag (skip it for `curl` or `gh` downloads,
 which are not quarantined).
+
+On Windows, compare `Get-FileHash tunnelbench-*-windows-amd64.exe` with its line in `SHA256SUMS`.
+Windows runs the load test only: `inspect` and the generator self-check need Linux (see
+[Limits](#limits)).
+
+Or run the container image (linux/amd64 and linux/arm64; the static binary on a distroless base).
+Reports go to `./results` in the mounted directory, printed as `/work/results/...`:
+
+```bash
+docker run --rm -it -v "$PWD:/work" -w /work --user "$(id -u):$(id -g)" ghcr.io/j0pers/tunnelbench:latest --clients 5 --duration 2m
+```
 
 Building from source needs Go 1.26 or newer; there are no dependencies outside the standard library.
 
@@ -158,8 +170,8 @@ reports or logs; error text is scrubbed of credentials. Labels are written in pl
 ## Limits
 
 - **Linux for the full picture:** the generator self-check and `inspect` read Linux `/proc` and
-  `/sys`. On macOS the load test runs but the kernel checks are not available, and `inspect`
-  refuses to run.
+  `/sys`. On macOS and Windows the load test runs but the kernel checks are not available, and
+  `inspect` refuses to run.
 - **One generator host per run.** For more load, run several hosts and compare their reports.
 - **HTTP/1.1 inside the tunnels:** no HTTP/2, UDP or QUIC (SOCKS5 UDP ASSOCIATE is not used), and
   no compression.

@@ -14,6 +14,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--proxy-password-file` (never a plain flag). A missing value stops the run with the list of
   missing flags. On a terminal, only the values not given are asked.
 
+- Release binaries for darwin/amd64 and windows/amd64. Windows runs the load test only; `inspect`
+  and the generator self-check need Linux.
+- Container image `ghcr.io/j0pers/tunnelbench` (linux/amd64 and linux/arm64): the static binary on
+  a distroless base, published by the release workflow.
+
 ### Changed
 
 - **Breaking:** without a terminal, standard input is no longer read: the five piped lines (host,
