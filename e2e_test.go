@@ -32,7 +32,7 @@ func binary(t *testing.T) string {
 		// A prebuilt binary lets the compiled test run where no Go toolchain
 		// exists (e.g. a Linux container).
 		if p := os.Getenv("PROXY_CAPACITY_BIN"); p != "" {
-			binPath = p
+			binPath, buildErr = filepath.Abs(p) // tests may set cmd.Dir
 			return
 		}
 		dir, err := os.MkdirTemp("", "tunnelbench-e2e")
@@ -128,7 +128,7 @@ func TestE2EDefaultResultsDirIsWorkingDirectory(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("files in ./results: %d\n%s", len(files), out)
 	}
-	m := regexp.MustCompile(`report saved: (\S+)\n\s+(\S+)\n`).FindSubmatch(out)
+	m := regexp.MustCompile(`report saved: (.+)\n\s+(\S.*)\n`).FindSubmatch(out)
 	if m == nil {
 		t.Fatalf("no report paths in output\n%s", out)
 	}

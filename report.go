@@ -821,6 +821,9 @@ func writeWithFallback(dir, what string, stderr io.Writer, write func(dir string
 	}
 	fmt.Fprintf(stderr, "error: writing %s to %s: %v\n", what, dir, err)
 	tmp := os.TempDir()
+	if abs, err := filepath.Abs(tmp); err == nil { // TMPDIR may be relative
+		tmp = abs
+	}
 	jsonPath, txtPath, err2 := write(tmp)
 	if err2 != nil {
 		return "", "", fmt.Errorf("%v; the fallback to %s failed too: %v", err, tmp, err2)
