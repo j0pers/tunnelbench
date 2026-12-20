@@ -27,3 +27,18 @@ jobs:
         run: make lint
       - name: Test with the race detector
         run: make test-race
+
+  # Windows runs the load test only (no inspect, no kernel self-check): build,
+  # then real runs through a local proxy without a terminal.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: go build ./...
+      - name: End-to-end runs
+        run: go test -run "TestE2EPassingRunWritesSanitizedReports|TestE2ENoTerminal|TestE2EDefaultResultsDir|TestVersion" -v .
