@@ -10,8 +10,12 @@
 redact-map.json
 .env*
 
-# editors
+# editors and local tools: never committed
 .idea/
+.vscode/
+.claude/
+.serena/
+.DS_Store
 
 # redacted copies are meant to be shared
 !*.public.*
