@@ -26,9 +26,10 @@ out=$(mktemp -d)                                     # a fresh folder for this r
 ./demo-proxy -files 127.0.0.2:18081 & demo=$!
 ./tunnelbench inspect static  --role worker --process demo-proxy --label note=local-demo --results-dir $out
 ./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo --results-dir $out
-printf '127.0.0.1\n18080\ndemo\ndemo\nhttp://127.0.0.2:18081/100MiB.bin\n' |
-  ./tunnelbench --clients 5 --connections-per-client 2 --mbps-per-client 4 --startup 5s \
-    --duration 75s --results-dir $out --label note=local-demo
+TUNNELBENCH_PROXY_PASSWORD=demo ./tunnelbench --proxy-host 127.0.0.1 --proxy-port 18080 \
+  --proxy-user demo --file-url http://127.0.0.2:18081/100MiB.bin </dev/null \
+  --clients 5 --connections-per-client 2 --mbps-per-client 4 --startup 5s \
+  --duration 75s --results-dir $out --label note=local-demo
 ./tunnelbench inspect dynamic --role worker --process demo-proxy --label note=local-demo --results-dir $out
 ./tunnelbench report --run $out/tunnelbench-*-5c.json $(for f in $out/inspect-*.json; do printf -- '--inspect %s ' "$f"; done)
 ./tunnelbench redact --keep-labels note $out/tunnelbench-*-5c.json $out/inspect-*.json $out/report-*.md

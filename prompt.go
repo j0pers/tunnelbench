@@ -49,18 +49,64 @@ type prompter struct {
 	fd  int
 	tty bool
 	// protocol is the --protocol value; "" asks on a terminal and otherwise
-	// selects http, so piped input keeps its five lines.
+	// selects http.
 	protocol string
 	// directSet is true when --direct was given (direct is then its value);
-	// otherwise a terminal user is asked and piped input means proxy mode.
+	// otherwise a terminal user is asked and no terminal means proxy mode.
 	directSet, direct bool
 	// workloadSet is true when --workload was given (workload is its value);
-	// otherwise a terminal user is asked and piped input means slow.
+	// otherwise a terminal user is asked and no terminal means slow.
 	workloadSet bool
 	workload    string
 	// asked records which optional questions (by flag name) were answered,
 	// for the report's per-parameter source.
 	asked map[string]bool
+	// given holds the connection values from flags and the environment;
+	// they are never asked. Without a terminal nothing is asked at all, and
+	// every value still missing is recorded in missing.
+	given   connValues
+	missing []string
+}
+
+// connValues are the raw connection values from flags and the environment,
+// checked by the same parsers as the answers.
+type connValues struct{ host, port, user, password, fileURL string }
+
+// Names of the password sources; it is never accepted as a plain flag,
+// which would show in ps and in shell history.
+const (
+	envPassword       = "TUNNELBENCH_PROXY_PASSWORD"
+	flagPasswordFile  = "proxy-password-file"
+	missingPassword   = envPassword + " or --" + flagPasswordFile
+	ciDocs            = "docs/usage.md#running-in-ci"
+	errMissingPreface = "standard input is not a terminal, so nothing is asked; missing: "
+)
+
+// missingError lists, in prompt order, the values a run without a terminal
+// still needs.
+func (p *prompter) missingError() error {
+	if len(p.missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s%s (see %s)", errMissingPreface, strings.Join(p.missing, ", "), ciDocs)
+}
+
+// value takes a field from its flag or environment variable when given,
+// asks for it on a terminal, and otherwise records it as missing.
+func value[T any](p *prompter, given, source, label string, secret bool, parse func(string) (T, error)) (T, error) {
+	var zero T
+	switch {
+	case given != "":
+		v, err := parse(given)
+		if err != nil {
+			return zero, fmt.Errorf("%s: %w", source, err) // parsers never echo the value
+		}
+		return v, nil
+	case p.tty:
+		return ask(p, label, secret, parse)
+	}
+	p.missing = append(p.missing, source)
+	return zero, nil
 }
 
 func (p *prompter) markAsked(name string) {
@@ -98,7 +144,7 @@ func (p *prompter) collect() (Inputs, error) {
 	if direct {
 		// Control run: no proxy questions at all.
 		in.Protocol = protoDirect
-		if in.FileURL, err = ask(p, "Test file URL: ", false, parseFileURL); err != nil {
+		if in.FileURL, err = value(p, p.given.fileURL, "--file-url", "Test file URL: ", false, parseFileURL); err != nil {
 			return in, fmt.Errorf("test file URL: %w", err)
 		}
 		return in, nil
@@ -114,26 +160,26 @@ func (p *prompter) collect() (Inputs, error) {
 	default:
 		in.Protocol = protoHTTP
 	}
-	if in.ProxyHost, err = ask(p, "Proxy host: ", false, parseProxyHost); err != nil {
+	if in.ProxyHost, err = value(p, p.given.host, "--proxy-host", "Proxy host: ", false, parseProxyHost); err != nil {
 		return in, fmt.Errorf("proxy host: %w", err)
 	}
-	if in.ProxyPort, err = ask(p, "Proxy port for the selected protocol: ", false, parsePort); err != nil {
+	if in.ProxyPort, err = value(p, p.given.port, "--proxy-port", "Proxy port for the selected protocol: ", false, parsePort); err != nil {
 		return in, fmt.Errorf("proxy port: %w", err)
 	}
-	if in.Username, err = ask(p, "Proxy username: ", false, usernameParser(in.Protocol)); err != nil {
+	if in.Username, err = value(p, p.given.user, "--proxy-user", "Proxy username: ", false, usernameParser(in.Protocol)); err != nil {
 		return in, fmt.Errorf("proxy username: %w", err)
 	}
-	if in.Password, err = ask(p, "Proxy password (hidden): ", true, passwordParser(in.Protocol)); err != nil {
+	if in.Password, err = value(p, p.given.password, missingPassword, "Proxy password (hidden): ", true, passwordParser(in.Protocol)); err != nil {
 		return in, fmt.Errorf("proxy password: %w", err)
 	}
-	if in.FileURL, err = ask(p, "Test file URL: ", false, parseFileURL); err != nil {
+	if in.FileURL, err = value(p, p.given.fileURL, "--file-url", "Test file URL: ", false, parseFileURL); err != nil {
 		return in, fmt.Errorf("test file URL: %w", err)
 	}
 	return in, nil
 }
 
-// ask re-prompts on an interactive terminal; with piped input the first
-// invalid value is fatal. Validation errors never contain the entered value.
+// ask re-prompts on an interactive terminal, up to maxPromptAttempts.
+// Validation errors never contain the entered value.
 func ask[T any](p *prompter, label string, secret bool, parse func(string) (T, error)) (T, error) {
 	var zero T
 	for attempt := 1; ; attempt++ {
@@ -366,10 +412,14 @@ func displayURL(u *url.URL) string {
 // it on empty input. Each answer is checked with that field's own rules
 // (Config.fieldError) and re-asked when invalid, up to maxPromptAttempts.
 // Cross-field limits are checked by the caller after all values are known.
-// With piped input nothing is asked: flags and defaults apply, and the
-// caller's final validate rejects a missing --clients.
+// Without a terminal nothing is asked: flags and defaults apply, and a
+// missing --clients is recorded as missing (flag parsing already rejects
+// a rate run without --rate).
 func (p *prompter) collectWorkload(cfg *Config, set map[string]bool) error {
 	if !p.tty {
+		if !cfg.isRate() && !set[fieldClients] {
+			p.missing = append(p.missing, "--"+fieldClients)
+		}
 		return nil
 	}
 	steps := []struct {

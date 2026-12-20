@@ -208,7 +208,7 @@ func TestHoldWorkload(t *testing.T) {
 		if _, err := parseFlags([]string{"--clients", "1", "--connections-per-client", "1000", "--mbps-per-client", "0.001", "--workload", "hold"}, io.Discard); err != nil {
 			t.Errorf("hold with a tiny rate: %v", err)
 		}
-		// Terminal: Workload right after Mode; piped input keeps five lines.
+		// Terminal: Workload right after Mode; no terminal: slow, not asked.
 		var out bytes.Buffer
 		pr := &prompter{in: bufioReader("proxy\nhold\n\ngw.example.net\n20000\nuser\npass\nhttp://203.0.113.10/f.bin\n"), out: &out, tty: true}
 		// collect stops at the hidden password prompt (no real terminal in a
@@ -219,9 +219,9 @@ func TestHoldWorkload(t *testing.T) {
 			t.Fatalf("workload %q, prompts %q", in.Workload, out.String())
 		}
 		out.Reset()
-		pr = &prompter{in: bufioReader("gw.example.net\n20000\nuser\npass\nhttp://203.0.113.10/f.bin\n"), out: &out}
+		pr = &prompter{in: bufioReader(""), out: &out, given: connValues{"gw.example.net", "20000", "user", "pass", "http://203.0.113.10/f.bin"}}
 		if in, err := pr.collect(); err != nil || in.Workload != workloadSlow || strings.Contains(out.String(), "Workload") {
-			t.Fatalf("piped: %q %+v %v", out.String(), in, err)
+			t.Fatalf("no terminal: %q %+v %v", out.String(), in, err)
 		}
 		// Hold skips the Mbit/s question.
 		cfg, set, _ := parseFlagsSet([]string{"--clients", "3", "--workload", "hold"}, io.Discard)

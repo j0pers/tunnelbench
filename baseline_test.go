@@ -147,15 +147,15 @@ func TestRunRefusesProxyRunAsBaseline(t *testing.T) {
 	if err := os.WriteFile(p, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stdin, w, err := os.Pipe()
+	stdin, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.WriteString(w, "127.0.0.1\n1\nu\np\nhttp://127.0.0.1:1/f.bin\n")
-	w.Close()
 	defer stdin.Close()
+	t.Setenv(envPassword, "p")
 	var out, errOut bytes.Buffer
-	code := run([]string{"--clients", "1", "--connections-per-client", "1", "--results-dir", dir, "--baseline", p}, stdin, &out, &errOut)
+	code := run([]string{"--clients", "1", "--connections-per-client", "1", "--results-dir", dir, "--baseline", p,
+		"--proxy-host", "127.0.0.1", "--proxy-port", "1", "--proxy-user", "u", "--file-url", "http://127.0.0.1:1/f.bin"}, stdin, &out, &errOut)
 	if code != exitUsage || !strings.Contains(errOut.String(), "is a proxy run, not a --direct control run") || strings.Contains(out.String(), "preflight") {
 		t.Errorf("exit %d\nstdout %s\nstderr %s", code, out.String(), errOut.String())
 	}

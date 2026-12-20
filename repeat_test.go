@@ -132,17 +132,16 @@ func TestRepeatSeries(t *testing.T) {
 		fs := newFileServer(t, 1<<20, false)
 		host, port := p.hostPort()
 		dir := t.TempDir()
-		stdin, w, err := os.Pipe()
+		stdin, err := os.Open(os.DevNull)
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.WriteString(w, strings.Join([]string{host, itoa(port), testUser, testPass, fs.url("/file.bin")}, "\n")+"\n")
-		w.Close()
+		defer stdin.Close()
+		t.Setenv(envPassword, testPass)
 		var out, errOut bytes.Buffer
 		code := run([]string{"--clients", "1", "--connections-per-client", "2", "--mbps-per-client", "0.16", "--startup", "500ms",
 			"--duration", "2s", "--progress-interval", "400ms", "--results-dir", dir, "--repeat", "3", "--repeat-pause", "1s",
-			"--label", "exit=nl"}, stdin, &out, &errOut)
-		stdin.Close()
+			"--label", "exit=nl", "--proxy-host", host, "--proxy-port", itoa(port), "--proxy-user", testUser, "--file-url", fs.url("/file.bin")}, stdin, &out, &errOut)
 		if code != exitPass && code != exitFail { // FAIL: see passedOrOnlyRateMissed below
 			t.Fatalf("exit %d\n%s\n%s", code, out.String(), errOut.String())
 		}

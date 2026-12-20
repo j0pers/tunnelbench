@@ -47,16 +47,16 @@ func TestDirectControlRun(t *testing.T) {
 			t.Fatalf("inputs %+v asked %v", in, p.asked)
 		}
 
-		// --direct skips the Mode question, on a terminal and with piped input.
-		// A terminal still gets the Workload question (no --workload); piped
-		// input reads only the URL line.
+		// --direct skips the Mode question, with and without a terminal. A
+		// terminal still gets the Workload question (no --workload); without
+		// one the URL comes from --file-url and nothing is read.
 		for _, tty := range []bool{true, false} {
 			var out bytes.Buffer
-			input, wantOut := "http://203.0.113.10/f.bin\nLEFTOVER\n", "Test file URL: "
+			input, wantOut, given := "LEFTOVER\n", "", connValues{fileURL: "http://203.0.113.10/f.bin"}
 			if tty {
-				input, wantOut = "hold\n"+input, "Workload [slow/hold/throughput/rate] (default slow): Test file URL: "
+				input, wantOut, given = "hold\nhttp://203.0.113.10/f.bin\n"+input, "Workload [slow/hold/throughput/rate] (default slow): Test file URL: ", connValues{}
 			}
-			p := &prompter{in: bufio.NewReader(strings.NewReader(input)), out: &out, tty: tty, directSet: true, direct: true}
+			p := &prompter{in: bufio.NewReader(strings.NewReader(input)), out: &out, tty: tty, directSet: true, direct: true, given: given}
 			in, err := p.collect()
 			if err != nil || in.Protocol != protoDirect || out.String() != wantOut {
 				t.Fatalf("tty=%v --direct: %q %+v %v", tty, out.String(), in, err)
@@ -73,11 +73,11 @@ func TestDirectControlRun(t *testing.T) {
 				}
 			}
 		}
-		// Piped input without --direct: proxy mode, the five original lines, no Mode question.
+		// No terminal and no --direct: proxy mode, no Mode question.
 		out.Reset()
-		p = &prompter{in: bufio.NewReader(strings.NewReader("gw.example.net\n20000\nuser\npass\nhttp://203.0.113.10/f.bin\n")), out: &out}
+		p = &prompter{in: bufio.NewReader(strings.NewReader("")), out: &out, given: connValues{"gw.example.net", "20000", "user", "pass", "http://203.0.113.10/f.bin"}}
 		if in, err := p.collect(); err != nil || in.Protocol != protoHTTP || strings.Contains(out.String(), "Mode") {
-			t.Fatalf("piped proxy mode: %q %+v %v", out.String(), in, err)
+			t.Fatalf("no terminal, proxy mode: %q %+v %v", out.String(), in, err)
 		}
 		// Terminal, Enter at Mode: proxy (the default).
 		if m, err := parseMode(""); err != nil || m != modeProxy {

@@ -45,7 +45,12 @@ type Config struct {
 	Startup          time.Duration
 	ProgressInterval time.Duration
 	ResultsDir       string
-	CAFile           string
+	// conn holds --proxy-host, --proxy-port, --proxy-user and --file-url;
+	// PasswordFile is --proxy-password-file. The password itself is never
+	// part of Config.
+	conn         connValues
+	PasswordFile string
+	CAFile       string
 	// Baseline is a --direct run report (--baseline FILE); baseline is its
 	// error rate once main has loaded and checked it.
 	Baseline string
@@ -131,19 +136,20 @@ func (c Config) rampSpread() time.Duration { return c.Startup/6*5 + c.Startup%6*
 
 const usageText = `usage: tunnelbench --clients N [options]
 
-After launch you are prompted, in this order, for:
+On a terminal you are prompted, in this order, for every value not given as a flag:
   -  mode             proxy or direct (only on a terminal and only without --direct);
                       in direct mode only the test file URL and the workload options follow
   0. protocol         http or socks5 (only on a terminal and only without --protocol)
-  1. proxy host       host name or IP of the proxy entry point (gateway), not of an exit node
-  2. proxy port       gateway proxy port for the selected protocol
-  3. proxy username
-  4. proxy password   (input hidden)
-  5. test file URL    http:// or https:// URL of the controlled file server
-  then, only on a terminal and only for options not given on the command line:
-     clients, connections per client, Mbit/s per client, duration, startup,
-     max error rate (Enter accepts the default shown)
-Credentials are never accepted on the command line and never written to disk.
+  1. proxy host       --proxy-host: host name or IP of the proxy entry point (gateway), not of an exit node
+  2. proxy port       --proxy-port: gateway proxy port for the selected protocol
+  3. proxy username   --proxy-user
+  4. proxy password   (input hidden) environment variable TUNNELBENCH_PROXY_PASSWORD, or
+                      --proxy-password-file FILE; never a plain flag
+  5. test file URL    --file-url: http:// or https:// URL of the controlled file server
+  then the workload options not given on the command line: clients, connections per client,
+     Mbit/s per client, duration, startup, max error rate (Enter accepts the default shown)
+Without a terminal (CI, cron) nothing is asked: a missing value stops the run with a list of the
+missing flags. The password is never written to disk, reports or logs.
 
 options:
   --version                    print version, commit and build date, then exit
@@ -194,6 +200,12 @@ options:
                                credentials (asked as "Mode" on a terminal when omitted); run it first to
                                check the test bench
   --protocol http|socks5       proxy protocol for all tunnels (default http; asked interactively when omitted on a terminal)
+  --proxy-host HOST            proxy host (asked on a terminal when omitted)
+  --proxy-port N               proxy port (asked on a terminal when omitted)
+  --proxy-user NAME            proxy username (asked on a terminal when omitted)
+  --proxy-password-file FILE   read the proxy password from FILE (one trailing newline is ignored); or set
+                               TUNNELBENCH_PROXY_PASSWORD. Without either it is asked, hidden, on a terminal
+  --file-url URL               test file URL (asked on a terminal when omitted)
   --ca-file FILE               extra PEM CA to trust for an https file URL (system CAs still apply)
   --gen-max-drop-ratio X       generator self-check: steady kernel receive-queue drops / segments received above X
                                marks the generator SUSPECT (status INVALID); 0 <= X < 1 (default 0.0001)
@@ -256,6 +268,11 @@ func parseFlagsSet(args []string, out io.Writer) (Config, map[string]bool, error
 	fs.StringVar(&cfg.ExitIPURL, "exit-ip-url", "", "")
 	fs.StringVar(&cfg.ExpectExitIP, "expect-exit-ip", "", "")
 	fs.StringVar(&cfg.Protocol, "protocol", "", "")
+	fs.StringVar(&cfg.conn.host, "proxy-host", "", "")
+	fs.StringVar(&cfg.conn.port, "proxy-port", "", "")
+	fs.StringVar(&cfg.conn.user, "proxy-user", "", "")
+	fs.StringVar(&cfg.conn.fileURL, "file-url", "", "")
+	fs.StringVar(&cfg.PasswordFile, flagPasswordFile, "", "")
 	fs.Float64Var(&cfg.MaxErrorRate, "max-error-rate", defaultMaxErrorRate, "")
 	fs.Float64Var(&cfg.GenMaxDropRatio, "gen-max-drop-ratio", defaultGenMaxDropRatio, "")
 	fs.IntVar(&cfg.GenMaxPressures, "gen-max-pressures", defaultGenMaxPressures, "")
@@ -294,7 +311,7 @@ func parseFlagsSet(args []string, out io.Writer) (Config, map[string]bool, error
 	}
 	if fs.NArg() > 0 {
 		// Deliberately not echoed: a stray positional argument may be a secret.
-		return cfg, set, fmt.Errorf("unexpected positional argument(s); credentials and the file URL are entered interactively")
+		return cfg, set, fmt.Errorf("unexpected positional argument(s); the password is read from %s, never from arguments", missingPassword)
 	}
 	cfg.Protocol = strings.ToLower(strings.TrimSpace(cfg.Protocol))
 	cfg.Workload = strings.ToLower(strings.TrimSpace(cfg.Workload))
@@ -343,8 +360,10 @@ func parseFlagsSet(args []string, out io.Writer) (Config, map[string]bool, error
 			return cfg, set, fmt.Errorf("--%s needs --workload throughput", f)
 		}
 	}
-	if cfg.Direct && set[fieldProtocol] {
-		return cfg, set, errors.New("--protocol cannot be combined with --direct (a direct control run uses no proxy)")
+	for _, f := range []string{fieldProtocol, "proxy-host", "proxy-port", "proxy-user", flagPasswordFile} {
+		if cfg.Direct && set[f] {
+			return cfg, set, fmt.Errorf("--%s cannot be combined with --direct (a direct control run uses no proxy)", f)
+		}
 	}
 	if allSet(set, crossFields) {
 		if err := cfg.crossFieldError(); err != nil {

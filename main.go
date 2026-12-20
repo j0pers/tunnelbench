@@ -88,7 +88,14 @@ func run(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 		}
 	}
 
-	in, asked, err := promptInputs(stdin, stdout, stderr, &cfg, set)
+	password := ""
+	if !cfg.Direct {
+		if password, err = proxyPassword(cfg.PasswordFile); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return exitUsage
+		}
+	}
+	in, asked, err := promptInputs(stdin, stdout, stderr, &cfg, set, password)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return exitUsage
@@ -185,7 +192,7 @@ func run(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 // --protocol or input is not a terminal), then, on a terminal, the workload
 // parameters not given as flags. A signal during the
 // prompts restores terminal echo before exiting.
-func promptInputs(stdin *os.File, stdout, stderr io.Writer, cfg *Config, set map[string]bool) (Inputs, map[string]bool, error) {
+func promptInputs(stdin *os.File, stdout, stderr io.Writer, cfg *Config, set map[string]bool, password string) (Inputs, map[string]bool, error) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	done := make(chan struct{})
@@ -207,13 +214,35 @@ func promptInputs(stdin *os.File, stdout, stderr io.Writer, cfg *Config, set map
 	p := &prompter{in: bufio.NewReader(stdin), out: stdout, fd: fd, tty: isTerminal(fd), protocol: cfg.Protocol,
 		directSet: set[fieldDirect], direct: cfg.Direct,
 		workloadSet: set[fieldWorkload], workload: cfg.Workload}
+	p.given = cfg.conn
+	p.given.password = password
 	in, err := p.collect()
 	if err != nil {
 		return in, p.asked, err
 	}
 	cfg.Workload = in.Workload // the flag or the Workload answer
-	err = p.collectWorkload(cfg, set)
+	if err = p.collectWorkload(cfg, set); err == nil {
+		err = p.missingError()
+	}
 	return in, p.asked, err
+}
+
+// proxyPassword returns the password from TUNNELBENCH_PROXY_PASSWORD or
+// --proxy-password-file ("" when neither is set). Errors never contain it.
+func proxyPassword(file string) (string, error) {
+	env := os.Getenv(envPassword)
+	if file == "" {
+		return env, nil
+	}
+	if env != "" {
+		return "", fmt.Errorf("the password is given twice: set %s or pass --%s, not both", envPassword, flagPasswordFile)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("--%s: %w", flagPasswordFile, err)
+	}
+	s := strings.TrimSuffix(string(b), "\n")
+	return strings.TrimSuffix(s, "\r"), nil
 }
 
 func printSummary(out io.Writer, cfg Config, d *Dialer) {

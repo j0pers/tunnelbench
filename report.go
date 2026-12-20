@@ -262,7 +262,7 @@ func (r *Runner) buildReport(end time.Time, interrupted, workersStopped bool, pf
 		ProxyHost: r.d.ep.ProxyHost, ProxyPort: r.d.ep.ProxyPort,
 		ProxyProtocol: protocolDescription(r.d.protocol()), Protocol: r.d.protocol(),
 		FileURL:     r.d.ep.DisplayURL,
-		Credentials: "entered interactively; not recorded",
+		Credentials: "not recorded",
 		Access:      "one proxy access shared by all virtual customers",
 	}
 

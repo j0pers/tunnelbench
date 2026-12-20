@@ -44,7 +44,7 @@ body:
     id: command
     attributes:
       label: Command
-      description: The exact command line. Credentials are asked at the prompt; never paste them here.
+      description: The exact command line. Leave out the password and anything else you keep private.
       render: shell
     validations:
       required: true
