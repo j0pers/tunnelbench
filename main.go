@@ -170,13 +170,11 @@ func run(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	runner := newRunner(cfg, d, stdout)
 	runner.meta = &RunMeta{Labels: cfg.Labels, Flags: set, Asked: asked, Host: hostInfo(), Tool: toolInfo()}
 	rep := runner.Run(ctx, pf)
-	fmt.Fprint(stdout, "\n"+renderText(rep))
-	jsonPath, txtPath, werr := writeWithFallback(cfg.ResultsDir, "report", stderr, func(dir string) (string, string, error) { return writeReports(dir, rep) })
+	_, txtPath, werr := writeWithFallback(cfg.ResultsDir, "report", stderr, func(dir string) (string, string, error) { return writeReports(dir, rep) })
 	if werr != nil {
 		fmt.Fprintf(stderr, "error: writing report: %v\n", werr)
-	} else {
-		fmt.Fprintf(stdout, "report saved: %s\n              %s\n", txtPath, jsonPath)
 	}
+	fmt.Fprint(stdout, "\n"+renderBrief(rep, txtPath))
 	switch {
 	case rep.Status == statusIncomplete:
 		return exitInterrupted

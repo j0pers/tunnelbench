@@ -541,8 +541,12 @@ func rateWindowReport(st rateStats, rate float64, secs float64) RateWindowReport
 }
 
 func rateResultLine(w RateWindowReport) string {
-	return fmt.Sprintf("rate: %s/s scheduled, %.1f/s completed, total latency p50 %.0f ms p99 %.0f ms%s, errors %.2f%%",
-		fmtRate(w.RatePerSec), w.CompletedPerS.Mean, w.LatencyMs.Total.P50, w.LatencyMs.Total.P99, inlineSampleNote(w.LatencyMs.Total), w.ErrorRate*100)
+	lat := "total latency not measured"
+	if l := w.LatencyMs.Total; l.N > 0 {
+		lat = fmt.Sprintf("total latency p50 %.0f ms p99 %.0f ms%s", l.P50, l.P99, inlineSampleNote(l))
+	}
+	return fmt.Sprintf("rate: %s/s scheduled, %.1f/s completed, %s, errors %.2f%%",
+		fmtRate(w.RatePerSec), w.CompletedPerS.Mean, lat, w.ErrorRate*100)
 }
 
 // rateWindow builds window i's report. The caller holds r.mu.

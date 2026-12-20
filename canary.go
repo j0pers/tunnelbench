@@ -153,6 +153,8 @@ func (c *canary) stuckStage(res probeResult) string {
 	switch {
 	case res.stage != "tunnel":
 		return res.stage
+	case res.tm.tcp == 0 && c.d.protocol() == protoDirect:
+		return "TCP connect to the file server"
 	case res.tm.tcp == 0:
 		return "TCP connect to the gateway"
 	case res.tm.tunnel == 0:

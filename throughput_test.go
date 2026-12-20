@@ -101,11 +101,17 @@ func TestThroughputWorkload(t *testing.T) {
 		}
 		text := renderText(rep)
 		for _, w := range []string{"STATUS: PASS\n" + tp.ResultLine, "throughput workload (unpaced downloads; steady state)", "aggregate Mbit/s per ~1 s: p50",
-			"per tunnel Mbit/s:", "byte guard 1.00 GB"} {
+			"per tunnel Mbit/s:", "byte guard 1.00 GB", "NOT APPLICABLE (throughput)", "no payload rate target (throughput workload)"} {
 			if !strings.Contains(text, w) {
 				t.Errorf("text lacks %q", w)
 			}
 		}
+		for _, w := range []string{"% target", "(target ", " Mbit/s total", "(hold)", "p50 0  p95 0"} {
+			if strings.Contains(text, w) {
+				t.Errorf("text has %q", w)
+			}
+		}
+		showReport(t, text)
 		b, _ := json.Marshal(rep)
 		for _, w := range []string{`"throughput":{"steady_aggregate_mbps":{"samples":`, `"customer_criteria_applicable":false`,
 			`{"name":"mbps-per-client","value":3,"source":"not used"}`, `{"name":"max-bytes","value":1000000000,"source":"flag"}`} {
