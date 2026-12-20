@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReportResultsDirWritable(t *testing.T) {
@@ -67,5 +69,36 @@ func TestReportWriteFallback(t *testing.T) {
 	failing := func(string) (string, string, error) { return "", "", os.ErrPermission }
 	if _, _, err := writeWithFallback("/x", "summary", &bytes.Buffer{}, failing); err == nil || !strings.Contains(err.Error(), "fallback") {
 		t.Errorf("both failing: err %v", err)
+	}
+}
+
+// Saved paths are printed in full even when the directory was given
+// relative: inspect snapshots, and the temporary-directory fallback with a
+// relative TMPDIR.
+func TestSavedPathsAreAbsolute(t *testing.T) {
+	t.Chdir(t.TempDir())
+	now := time.Now()
+	for kind, write := range map[string]func() (string, string, error){
+		"static": func() (string, string, error) { return writeStatic("results", &StaticSnapshot{}, now) },
+		"dynamic": func() (string, string, error) {
+			return writeInspect("results", "dynamic", "worker", "h", now, struct{}{}, "")
+		},
+	} {
+		if a, b, err := write(); err != nil || !filepath.IsAbs(a) || !filepath.IsAbs(b) {
+			t.Errorf("%s: %q %q %v", kind, a, b, err)
+		}
+	}
+	t.Setenv("TMPDIR", "relative-tmp")
+	if err := os.Mkdir("relative-tmp", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	failOnce := func(dir string) (string, string, error) {
+		if dir == "unwritable" {
+			return "", "", errors.New("boom")
+		}
+		return filepath.Join(dir, "r.json"), filepath.Join(dir, "r.txt"), nil
+	}
+	if j, _, err := writeWithFallback("unwritable", "report", io.Discard, failOnce); err != nil || !filepath.IsAbs(j) {
+		t.Errorf("fallback path %q %v", j, err)
 	}
 }

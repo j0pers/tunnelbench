@@ -71,7 +71,7 @@ Defaults in parentheses. Flags marked *flag only* are never asked.
 | `--duration D` | steady-state measurement (20m, at most 168h) |
 | `--startup D` | startup period; tunnels open during its first 5/6 (30s, at most 1h) |
 | `--progress-interval D` | progress line interval (5s) |
-| `--results-dir DIR` | report directory (`results/` next to the binary) |
+| `--results-dir DIR` | report directory (`results/` in the current directory); the saved paths are printed in full at the end |
 | `--ca-file FILE` | extra PEM CA for an https file URL |
 | `--protocol http\|socks5` | proxy protocol (http) |
 | `--direct` | control run without a proxy |

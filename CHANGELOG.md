@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - Unreleased
+
+### Changed
+
+- **Breaking:** reports are written to `results/` in the current directory by default, no longer
+  next to the binary (after `go install` that was `~/go/bin/results`). Pass
+  `--results-dir DIR` to keep the old location. Every run and `inspect` ends with the absolute
+  paths of the files it saved.
+
 ## [0.1.0] - 2026-12-19
 
 First public release.
@@ -64,4 +73,5 @@ Found while preparing the release; listed because pre-release builds were shared
   network namespace, warns when every local port is reserved, and names the hints a late
   after-snapshot weakens.
 
+[0.2.0]: https://github.com/j0pers/tunnelbench/releases/tag/v0.2.0
 [0.1.0]: https://github.com/j0pers/tunnelbench/releases/tag/v0.1.0

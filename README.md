@@ -70,8 +70,8 @@ On a terminal each run asks for what the flags did not give: mode, workload and 
 proxy host, port, username, password (hidden) and the file URL, then the workload options (Enter
 accepts the default shown). A `--direct` run asks only for the file URL and the workload options;
 [docs/usage.md](docs/usage.md#what-it-asks) lists every question. Each run prints the plan, runs a
-preflight, shows progress, and writes `tunnelbench-<run_id>-<N>c.txt` and `.json` to `results/`
-next to the tunnelbench binary (`--results-dir DIR` to choose another folder).
+preflight, shows progress, writes `tunnelbench-<run_id>-<N>c.txt` and `.json` to `results/` in
+the current directory (`--results-dir DIR` to choose another folder) and ends with their full paths.
 
 **See a result:** [a redacted report from a local run](examples/report.public.md) (proxy, file server
 and tunnelbench on loopback addresses in one container; how it was made is in [examples/](examples/)).

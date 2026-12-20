@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -31,7 +32,7 @@ func binary(t *testing.T) string {
 		// A prebuilt binary lets the compiled test run where no Go toolchain
 		// exists (e.g. a Linux container).
 		if p := os.Getenv("PROXY_CAPACITY_BIN"); p != "" {
-			binPath = p
+			binPath, buildErr = filepath.Abs(p) // tests may set cmd.Dir
 			return
 		}
 		dir, err := os.MkdirTemp("", "tunnelbench-e2e")
@@ -60,8 +61,12 @@ func binary(t *testing.T) string {
 
 func e2eCommand(t *testing.T, p *testProxy, fileURL, pass, resultsDir string, extra ...string) *exec.Cmd {
 	host, port := p.hostPort()
-	args := append([]string{"--clients", "2", "--connections-per-client", "2", "--mbps-per-client", "0.16",
-		"--startup", "1s", "--duration", "2s", "--progress-interval", "1s", "--results-dir", resultsDir}, extra...)
+	args := []string{"--clients", "2", "--connections-per-client", "2", "--mbps-per-client", "0.16",
+		"--startup", "1s", "--duration", "2s", "--progress-interval", "1s"}
+	if resultsDir != "" { // "" leaves the default
+		args = append(args, "--results-dir", resultsDir)
+	}
+	args = append(args, extra...)
 	cmd := exec.Command(binary(t), args...)
 	cmd.Stdin = strings.NewReader(strings.Join([]string{host, itoa(port), testUser, pass, fileURL}, "\n") + "\n")
 	// Environment proxy settings must be ignored by the explicit benchmark path.
@@ -107,6 +112,33 @@ func readReportJSON(t *testing.T, files map[string][]byte) Report {
 	}
 	t.Fatalf("no JSON report among %d files", len(files))
 	return Report{}
+}
+
+// Without --results-dir the reports go to ./results in the working
+// directory (not next to the binary), and the run ends with their absolute
+// paths.
+func TestE2EDefaultResultsDirIsWorkingDirectory(t *testing.T) {
+	p := newTestProxy(t, testUser, testPass)
+	fs := newFileServer(t, 10<<20, false)
+	cwd := t.TempDir()
+	cmd := e2eCommand(t, p, fs.url("/file.bin"), testPass, "")
+	cmd.Dir = cwd
+	out, _ := cmd.CombinedOutput()
+	files := resultFiles(t, filepath.Join(cwd, "results"))
+	if len(files) != 2 {
+		t.Fatalf("files in ./results: %d\n%s", len(files), out)
+	}
+	m := regexp.MustCompile(`report saved: (.+)\n\s+(\S.*)\n`).FindSubmatch(out)
+	if m == nil {
+		t.Fatalf("no report paths in output\n%s", out)
+	}
+	for _, path := range []string{string(m[1]), string(m[2])} {
+		got, err := os.Stat(path)
+		want, err2 := os.Stat(filepath.Join(cwd, "results", filepath.Base(path)))
+		if !filepath.IsAbs(path) || err != nil || err2 != nil || !os.SameFile(got, want) {
+			t.Errorf("printed path %q is not the absolute path of the file in ./results (%v, %v)", path, err, err2)
+		}
+	}
 }
 
 func TestE2EPassingRunWritesSanitizedReports(t *testing.T) {
