@@ -17,6 +17,9 @@ const fdOverhead = 128
 
 func checkFDLimit(tunnels int) error {
 	cur, max, err := fdLimit()
+	if errors.Is(err, errors.ErrUnsupported) {
+		return nil // Windows: no such limit
+	}
 	if err != nil {
 		return fmt.Errorf("cannot read the open-files limit: %w", err)
 	}

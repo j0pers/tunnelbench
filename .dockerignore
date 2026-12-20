@@ -1,0 +1,3 @@
+# Only the release binaries are sent to the image build.
+*
+!dist/

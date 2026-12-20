@@ -41,6 +41,9 @@ func binary(t *testing.T) string {
 			return
 		}
 		binPath = filepath.Join(dir, "tunnelbench")
+		if runtime.GOOS == "windows" {
+			binPath += ".exe"
+		}
 		out, err := exec.Command("go", "build", "-tags", "kernelstub", "-o", binPath, ".").CombinedOutput()
 		if err != nil {
 			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
