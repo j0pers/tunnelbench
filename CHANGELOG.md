@@ -5,7 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-20
+
+### Changed
+
+- **Breaking:** reports are written to `results/` in the current directory by default, no longer
+  next to the binary (after `go install` that was `~/go/bin/results`). Pass `--results-dir DIR`
+  to choose another folder. Every run and `inspect` ends with the absolute paths of the files it
+  saved.
+- **Breaking:** without a terminal, standard input is no longer read: the five piped lines (host,
+  port, username, password, file URL) are replaced by the flags and password sources below.
 
 ### Added
 
@@ -13,26 +22,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with the password from the `TUNNELBENCH_PROXY_PASSWORD` environment variable or
   `--proxy-password-file` (never a plain flag). A missing value stops the run with the list of
   missing flags. On a terminal, only the values not given are asked.
-
 - Release binaries for darwin/amd64 and windows/amd64. Windows runs the load test only; `inspect`
   and the generator self-check need Linux.
 - Container image `ghcr.io/j0pers/tunnelbench` (linux/amd64 and linux/arm64): the static binary on
   a distroless base, published by the release workflow.
 
-### Changed
-
-- **Breaking:** without a terminal, standard input is no longer read: the five piped lines (host,
-  port, username, password, file URL) are replaced by the flags and the password sources above.
-
 ### Fixed
 
 - `--version` of a `go install ...@vX.Y.Z` build prints `tunnelbench vX.Y.Z (go1.27.x)` instead of
   `commit unknown, built unknown`; the commit and build date are shown only when known.
-
-- **Breaking:** reports are written to `results/` in the current directory by default, no longer
-  next to the binary (after `go install` that was `~/go/bin/results`). Pass
-  `--results-dir DIR` to keep the old location. Every run and `inspect` ends with the absolute
-  paths of the files it saved.
 
 ## [0.1.0] - 2026-12-19
 
