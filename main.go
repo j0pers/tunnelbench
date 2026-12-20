@@ -34,7 +34,7 @@ func main() {
 
 func run(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	if len(args) == 1 && (args[0] == "--version" || args[0] == "-version" || args[0] == "version") {
-		fmt.Fprint(stdout, versionText())
+		fmt.Fprint(stdout, versionText(toolInfo()))
 		return exitPass
 	}
 	if len(args) > 0 && args[0] == "inspect" { // read-only host snapshots

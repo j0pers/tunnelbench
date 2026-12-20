@@ -152,7 +152,7 @@ Without a terminal (CI, cron) nothing is asked: a missing value stops the run wi
 missing flags. The password is never written to disk, reports or logs.
 
 options:
-  --version                    print version, commit and build date, then exit
+  --version                    print the version (with commit and build date when known), then exit
   --clients N                  virtual customers (required, > 0; asked interactively when omitted)
   --connections-per-client N   concurrent tunnels per customer (default 50)
   --mbps-per-client X          payload Mbit/s per customer, TOTAL across its tunnels (default 3)

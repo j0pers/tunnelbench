@@ -89,7 +89,7 @@ Defaults in parentheses. Flags marked *flag only* are never asked.
 
 | Flag | Meaning |
 |---|---|
-| `--version` | print version, commit and build date |
+| `--version` | print the version, and the commit and build date when known |
 | `--clients N` | virtual customers (required; asked when omitted) |
 | `--connections-per-client N` | tunnels per customer (50) |
 | `--mbps-per-client X` | payload Mbit/s per customer, total across its tunnels (3) |

@@ -229,3 +229,27 @@ func TestToolInfoFromGoInstall(t *testing.T) {
 		}
 	}
 }
+
+// --version shows only what is known: a "go install module@vX.Y.Z" build has
+// a module version but no commit or build date, and prints neither as
+// "unknown".
+func TestVersionTextOmitsUnknownParts(t *testing.T) {
+	dirty := true
+	for _, c := range []struct {
+		ti   ToolInfo
+		want string
+	}{
+		{ToolInfo{Version: "v0.2.0", GoVersion: "go1.27.3"}, "tunnelbench v0.2.0 (go1.27.3)\n"},
+		{ToolInfo{Version: "dev", GoVersion: "go1.27.3"}, "tunnelbench dev (go1.27.3)\n"},
+		{ToolInfo{Version: "v0.2.0", VCSRevision: "93b2ad06226c0123", BuildDate: "2026-12-20T10:00:00Z", GoVersion: "go1.27.3"},
+			"tunnelbench v0.2.0 (commit 93b2ad06226c, built 2026-12-20T10:00:00Z, go1.27.3)\n"},
+		{ToolInfo{Version: "v0.2.1-0.20261218150308-93b2ad06226c", VCSRevision: "93b2ad06226c", GoVersion: "go1.27.3"},
+			"tunnelbench v0.2.1-0.20261218150308-93b2ad06226c (commit 93b2ad06226c, go1.27.3)\n"},
+		{ToolInfo{Version: "dev", VCSRevision: "93b2ad06226c", VCSModified: &dirty, VCSTime: "2026-12-20T09:00:00Z", GoVersion: "go1.27.3"},
+			"tunnelbench dev (commit 93b2ad06226c-dirty, built 2026-12-20T09:00:00Z, go1.27.3)\n"},
+	} {
+		if got := versionText(c.ti); got != c.want {
+			t.Errorf("versionText(%+v) = %q, want %q", c.ti, got, c.want)
+		}
+	}
+}
