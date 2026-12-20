@@ -19,6 +19,11 @@ after minutes, as tunnels that stall, bodies that end early, or a proxy that slo
 memory or file descriptors. tunnelbench keeps thousands of real tunnels open through one proxy
 access, paces downloads through them, and reports every stall, truncation, reset and reconnect.
 
+**Use it responsibly.** Test only proxies you operate or have written permission to test.
+tunnelbench generates real traffic: thousands of tunnels and gigabytes of downloads that can slow
+the proxy for its other users and count against metered links. See
+[Responsible use](#responsible-use).
+
 ## Install
 
 ```bash
@@ -146,16 +151,18 @@ and tunnelbench on loopback addresses in one container; how it was made is in [e
 
 Only test proxies you own or have written permission to test, and only through file servers you
 control. tunnelbench generates real load: it can degrade a service for its other users and run up
-traffic on metered links. Credentials are asked interactively,
-kept in memory only, and never written to the console, reports or logs; error text is scrubbed of
-them. Labels are written in plain text, so never put credentials there.
+traffic on metered links. The password is asked hidden on a terminal or read from
+`TUNNELBENCH_PROXY_PASSWORD` or a file, kept in memory only, and never written to the console,
+reports or logs; error text is scrubbed of credentials. Labels are written in plain text, so never put credentials there.
 
-## Limitations
+## Limits
 
-- The generator self-check and `inspect` read Linux `/proc` and `/sys`; on other systems the load
-  test runs but the kernel checks are not available, and `inspect` refuses to run.
-- One generator host per run. For more load, run several hosts and compare their reports.
-- HTTP/1.1 inside each tunnel; no HTTP/2 or compression.
+- **Linux for the full picture:** the generator self-check and `inspect` read Linux `/proc` and
+  `/sys`. On macOS the load test runs but the kernel checks are not available, and `inspect`
+  refuses to run.
+- **One generator host per run.** For more load, run several hosts and compare their reports.
+- **HTTP/1.1 inside the tunnels:** no HTTP/2, UDP or QUIC (SOCKS5 UDP ASSOCIATE is not used), and
+  no compression.
 
 ## License
 
