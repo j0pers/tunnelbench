@@ -108,6 +108,29 @@ func TestRunMetadataLabelsAndRunObject(t *testing.T) {
 		}
 	})
 
+	t.Run("endpoint flags are recorded as flags", func(t *testing.T) {
+		u, _ := url.Parse("http://files.example.net/f.bin")
+		d, err := newDialer(Inputs{Protocol: protoHTTP, ProxyHost: "gw.example.net", ProxyPort: 8080, Username: testUser, Password: testPass, FileURL: u}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"--proxy-host", "gw.example.net", "--proxy-port", "8080", "--file-url", u.String()}, nil} {
+			cfg, set, err := parseFlagsSet(args, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := sourceFlag
+			if args == nil {
+				want = sourcePrompt
+			}
+			for _, p := range runParameters(cfg, d, &RunMeta{Flags: set}) {
+				if (p.Name == "proxy_host" || p.Name == "proxy_port" || p.Name == "file_url") && p.Source != want {
+					t.Errorf("args %v: %s [%s], want [%s]", args, p.Name, p.Source, want)
+				}
+			}
+		}
+	})
+
 	t.Run("run object: every parameter with its source, no credentials", func(t *testing.T) {
 		u, _ := url.Parse("https://files.example.net:8443/test-100MiB.bin?token=abc")
 		d, err := newDialer(Inputs{Protocol: protoSOCKS5, ProxyHost: "gw.example.net", ProxyPort: 1080, Username: testUser, Password: testPass, FileURL: u}, "")

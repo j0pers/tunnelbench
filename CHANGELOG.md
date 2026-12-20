@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- At the end of a run the terminal shows a short summary (status in words, throughput, live
+  tunnels, errors, latency, report path) instead of the full report. The full report is
+  unchanged in the `.txt` and `.json` files.
+
+### Fixed
+
+- The throughput workload's pass criteria said "NOT APPLICABLE (hold)"; they now name the workload.
+- hold and throughput reports no longer print a per-customer Mbit/s target, "% target" or
+  "avg X of Y Mbit/s": those workloads have no rate target.
+- Latency lines with no samples say "not measured" (or "-") instead of zeros.
+- Direct control runs label the TCP latency row "TCP connect to file server", not "gateway".
+- `--proxy-host`, `--proxy-port` and `--file-url` given as flags are recorded as `[flag]` in the
+  run parameters, no longer always as `[prompt]`.
+
 ## [0.2.0] - 2026-12-20
 
 ### Changed

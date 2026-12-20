@@ -116,11 +116,17 @@ func TestHoldWorkload(t *testing.T) {
 		}
 		text := renderText(rep)
 		for _, w := range []string{"hold workload (tunnels kept open; keep-alive probe Range: bytes=0-0", "NOT APPLICABLE (hold)",
-			"tunnel lifetime at drop: no abnormal drops", "  workload    hold"} {
+			"tunnel lifetime at drop: no abnormal drops", "  workload    hold", "no payload rate target (hold workload)"} {
 			if !strings.Contains(text, w) {
 				t.Errorf("text lacks %q", w)
 			}
 		}
+		for _, w := range []string{"% target", "(target ", " Mbit/s total", "of 0.000 Mbit/s"} {
+			if strings.Contains(text, w) {
+				t.Errorf("text has %q", w)
+			}
+		}
+		showReport(t, text)
 		b, _ := json.Marshal(rep)
 		for _, w := range []string{`"workload":"hold"`, `"hold":{"probe_interval_seconds":0.3`, `"throughput_criteria_applicable":false`,
 			`{"name":"mbps-per-client","value":3,"source":"not used"}`, `{"name":"hold-probe-interval","value":"300ms","source":"flag"}`} {

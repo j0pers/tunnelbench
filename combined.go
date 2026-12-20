@@ -555,8 +555,12 @@ func (c *combined) resultLine() string {
 	case r.Rate != nil:
 		return r.Rate.ResultLine
 	case r.Hold != nil:
-		return fmt.Sprintf("hold: %.1f of %d tunnels live on average, probe p95 %.0f ms%s, error rate %.2f%%",
-			r.Hold.Steady.LiveTunnelsAvg, r.Workload.TotalTunnels, r.Hold.Steady.ProbeLatencyMs.P95, inlineSampleNote(r.Hold.Steady.ProbeLatencyMs), r.Criteria.ErrorRate*100)
+		probe := "probe latency not measured"
+		if l := r.Hold.Steady.ProbeLatencyMs; l.N > 0 {
+			probe = fmt.Sprintf("probe p95 %.0f ms%s", l.P95, inlineSampleNote(l))
+		}
+		return fmt.Sprintf("hold: %.1f of %d tunnels live on average, %s, error rate %.2f%%",
+			r.Hold.Steady.LiveTunnelsAvg, r.Workload.TotalTunnels, probe, r.Criteria.ErrorRate*100)
 	}
 	return fmt.Sprintf("achieved %.3f of %.3f Mbit/s, error rate %.2f%%", r.Steady.AvgMbps, r.Workload.TotalMbps, r.Criteria.ErrorRate*100)
 }

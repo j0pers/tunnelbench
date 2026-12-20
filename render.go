@@ -80,8 +80,13 @@ func renderText(rep *Report) string {
 	p("")
 	p("requested workload")
 	p("  %d virtual customers x %d tunnels = %d tunnels", w.VirtualCustomers, w.ConnectionsPerCustomer, w.TotalTunnels)
-	p("  %.3f Mbit/s per customer (%.0f B/s; %.1f B/s per tunnel) = %.3f Mbit/s total",
-		w.MbpsPerCustomer, w.BytesPerSecPerCustomer, w.BytesPerSecPerTunnel, w.TotalMbps)
+	noTarget := !rep.Criteria.ThroughputApplicable // hold and throughput have no payload rate target
+	if noTarget {
+		p("  no payload rate target (%s workload)", w.Kind)
+	} else {
+		p("  %.3f Mbit/s per customer (%.0f B/s; %.1f B/s per tunnel) = %.3f Mbit/s total",
+			w.MbpsPerCustomer, w.BytesPerSecPerCustomer, w.BytesPerSecPerTunnel, w.TotalMbps)
+	}
 	p("  startup %s (tunnels opened over %s), steady state %s planned",
 		secs(w.StartupSeconds), secs(w.RampSeconds), secs(w.SteadySecondsPlanned))
 	p("")
@@ -92,9 +97,14 @@ func renderText(rep *Report) string {
 	p("")
 	p("steady state (%s measured of %s planned)", secs(st.ActualSeconds), secs(st.PlannedSeconds))
 	if st.ActualSeconds > 0 && len(st.Customers) > 0 {
-		p("  payload %s, avg %.3f of %.3f Mbit/s (%.1f%%)", fmtBytes(st.PayloadBytes), st.AvgMbps, w.TotalMbps, st.AchievedRatio*100)
 		d := st.PerCustomerMbps
-		p("  per-customer Mbit/s: min %.3f  p10 %.3f  p50 %.3f  p90 %.3f  max %.3f (target %.3f)", d.Min, d.P10, d.P50, d.P90, d.Max, w.MbpsPerCustomer)
+		if noTarget {
+			p("  payload %s, avg %.3f Mbit/s", fmtBytes(st.PayloadBytes), st.AvgMbps)
+			p("  per-customer Mbit/s: min %.3f  p10 %.3f  p50 %.3f  p90 %.3f  max %.3f", d.Min, d.P10, d.P50, d.P90, d.Max)
+		} else {
+			p("  payload %s, avg %.3f of %.3f Mbit/s (%.1f%%)", fmtBytes(st.PayloadBytes), st.AvgMbps, w.TotalMbps, st.AchievedRatio*100)
+			p("  per-customer Mbit/s: min %.3f  p10 %.3f  p50 %.3f  p90 %.3f  max %.3f (target %.3f)", d.Min, d.P10, d.P50, d.P90, d.Max, w.MbpsPerCustomer)
+		}
 		p("  customers meeting every pass criterion: %d/%d -> %s", st.CustomersSustained, w.VirtualCustomers, yesNo(st.AllCustomersSustained))
 		p("  live tunnels: min %d, max %d, time-weighted avg %.2f of %d (availability %.3f%%, %.1f missing tunnel-seconds)",
 			st.LiveTunnelsMin, st.LiveTunnelsMax, st.LiveTunnelsAvg, w.TotalTunnels, st.TunnelAvailabilityPct, st.MissingTunnelSeconds)
@@ -117,7 +127,7 @@ func renderText(rep *Report) string {
 		l    PhaseLatency
 	}{
 		{tunnelRowName(rep.Target.Protocol), rep.Latency.TunnelEstablishment},
-		{"TCP connect to gateway", rep.Latency.TCPConnect},
+		{tcpRowName(rep.Target.Protocol), rep.Latency.TCPConnect},
 		{"TLS handshake (https only)", rep.Latency.TLSHandshake},
 		{"request -> response headers", rep.Latency.FirstByte},
 	} {
@@ -149,8 +159,17 @@ func renderText(rep *Report) string {
 	if len(st.Customers) > 0 {
 		p("")
 		p("per-customer steady state (worst window and deficit: see pass criteria)")
-		p("    id    Mbit/s  %% target  worst-%-3s  avg tunnels  min  deficit-s  missing-s  drops  sustained", fmt.Sprintf("%.0fs", rep.Criteria.WindowSeconds))
+		if noTarget {
+			p("    id    Mbit/s  avg tunnels  min  deficit-s  missing-s  drops  sustained")
+		} else {
+			p("    id    Mbit/s  %% target  worst-%-3s  avg tunnels  min  deficit-s  missing-s  drops  sustained", fmt.Sprintf("%.0fs", rep.Criteria.WindowSeconds))
+		}
 		for _, c := range st.Customers {
+			if noTarget {
+				p("  %4d  %8.3f  %11.2f  %3d  %9.1f  %9.1f  %5d  %s", c.ID, c.AvgMbps,
+					c.AvgLiveTunnels, c.MinLiveTunnels, c.LongestDeficitS, c.MissingTunnelSeconds, c.Drops, yesNo(c.Sustained))
+				continue
+			}
 			worst := "n/e"
 			if c.WorstWindowMbps != nil {
 				worst = fmt.Sprintf("%.3f", *c.WorstWindowMbps)
@@ -197,14 +216,18 @@ func renderCriteria(p func(string, ...any), rep *Report) {
 	p("")
 	p("pass criteria (every customer, steady state only, threshold %.0f%%)", c.ThresholdFraction*100)
 	rateState, windowState := state(true), state(c.WindowEvaluated)
+	rateRow := fmt.Sprintf("average payload rate >= %.3f Mbit/s", rateThr)
+	windowRow := fmt.Sprintf("worst full %.0f s window >= %.3f Mbit/s (%.0f s byte samples)", c.WindowSeconds, rateThr, c.SamplingResolutionS)
 	if !c.ThroughputApplicable {
-		rateState, windowState = "NOT APPLICABLE (hold)", "NOT APPLICABLE (hold)"
+		na := "NOT APPLICABLE (" + w.Kind + ")"
+		rateState, windowState = na, na
+		rateRow = "average payload rate (no rate target)"
+		windowRow = fmt.Sprintf("worst full %.0f s window (no rate target)", c.WindowSeconds)
 	}
 	for _, row := range [][2]string{
-		{fmt.Sprintf("average payload rate >= %.3f Mbit/s", rateThr), rateState},
+		{rateRow, rateState},
 		{fmt.Sprintf("average live tunnels >= %.1f of %d", c.DeficitBelowLive, w.ConnectionsPerCustomer), state(true)},
-		{fmt.Sprintf("worst full %.0f s window >= %.3f Mbit/s (%.0f s byte samples)", c.WindowSeconds, rateThr, c.SamplingResolutionS),
-			windowState},
+		{windowRow, windowState},
 		{fmt.Sprintf("never < %.1f of %d tunnels live for %.0f s in a row (exact timestamps)", c.DeficitBelowLive, w.ConnectionsPerCustomer, c.DeficitLimitSeconds),
 			state(c.DeficitEvaluated)},
 	} {
@@ -262,7 +285,7 @@ func renderCanary(p func(string, ...any), c CanaryReport, proto string) {
 		name string
 		s    *LatencyStats
 	}{
-		{"TCP connect to gateway", c.Latency.TCPConnect},
+		{tcpRowName(proto), c.Latency.TCPConnect},
 		{proxyReplyRowName(proto), c.Latency.ProxyConnect},
 		{"TLS handshake", c.Latency.TLSHandshake},
 		{"request -> response headers", c.Latency.ResponseHeaders},
@@ -460,6 +483,13 @@ func tunnelRowName(proto string) string {
 	return "tunnel establishment (TCP+" + handshakeLabel(proto) + ")"
 }
 
+func tcpRowName(proto string) string {
+	if proto == protoDirect {
+		return "TCP connect to file server"
+	}
+	return "TCP connect to gateway"
+}
+
 func proxyReplyRowName(proto string) string {
 	if proto == protoDirect {
 		return "proxy reply (none: direct)"
@@ -552,8 +582,12 @@ func renderHold(p func(string, ...any), h *HoldReport) {
 			live = fmt.Sprintf("%d/%.1f/%d", x.LiveTunnelsMin, x.LiveTunnelsAvg, x.LiveTunnelsMax)
 		}
 		lat := x.ProbeLatencyMs
-		p("  %-7s %7d %7d %11d %8.1f %8.1f %8.1f   %16s   %14d", row.name, x.Probes, x.ProbeFailures, x.ProbeBodyBytes,
-			lat.P50, lat.P95, lat.P99, live, x.AbnormalDrops)
+		ms := [3]string{"-", "-", "-"} // no successful probe: not measured
+		if lat.N > 0 {
+			ms = [3]string{fmt.Sprintf("%.1f", lat.P50), fmt.Sprintf("%.1f", lat.P95), fmt.Sprintf("%.1f", lat.P99)}
+		}
+		p("  %-7s %7d %7d %11d %8s %8s %8s   %16s   %14d", row.name, x.Probes, x.ProbeFailures, x.ProbeBodyBytes,
+			ms[0], ms[1], ms[2], live, x.AbnormalDrops)
 	}
 	for _, row := range []struct {
 		name string
@@ -589,7 +623,11 @@ func renderThroughput(p func(string, ...any), t *ThroughputReport) {
 	a := t.Steady
 	p("  aggregate Mbit/s per ~1 s: p50 %.1f  p10 %.1f  max %.1f  mean %.1f  (%d samples)", a.P50, a.P10, a.Max, a.Mean, a.Samples)
 	p("  per tunnel Mbit/s:         p50 %.2f  p10 %.2f  (%d tunnels)", t.PerTunnel.P50, t.PerTunnel.P10, t.PerTunnel.Tunnels)
-	p("  time to first byte ms:     p50 %.0f  p95 %.0f  p99 %.0f  (n %d)%s", t.TTFBMs.P50, t.TTFBMs.P95, t.TTFBMs.P99, t.TTFBMs.N, sampleNote(t.TTFBMs))
+	if t.TTFBMs.N == 0 {
+		p("  time to first byte ms:     not measured")
+	} else {
+		p("  time to first byte ms:     p50 %.0f  p95 %.0f  p99 %.0f  (n %d)%s", t.TTFBMs.P50, t.TTFBMs.P95, t.TTFBMs.P99, t.TTFBMs.N, sampleNote(t.TTFBMs))
+	}
 	errs := "none"
 	if n := sumErrors(t.Errors); n > 0 {
 		errs = fmt.Sprintf("%d (%s)", n, topErrors(t.Errors, 5))
@@ -663,6 +701,10 @@ func renderRate(p func(string, ...any), t *RateReport) {
 	}{{"TCP connect", w.LatencyMs.TCPConnect}, {"proxy handshake", w.LatencyMs.ProxyHandshake}, {"TLS handshake", w.LatencyMs.TLSHandshake},
 		{"first byte (from schedule)", w.LatencyMs.FirstByte}, {"total (from schedule)", w.LatencyMs.Total}} {
 		l := row.l
+		if l.N == 0 {
+			p("    %-27s %6d %9s", row.name, 0, "-")
+			continue
+		}
 		p("    %-27s %6d %9.1f %8.1f %8.1f %8.1f%s", row.name, l.N, l.P50, l.P95, l.P99, l.Max, sampleNote(l))
 	}
 	p("  scheduling lag p99 %.1f ms; in flight min/avg/max %d/%.1f/%d (cap %d)", w.LagP99Ms, w.InflightMin, w.InflightAvg, w.InflightMax, t.MaxInflight)

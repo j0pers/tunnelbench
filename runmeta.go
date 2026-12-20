@@ -329,13 +329,18 @@ func (m *RunMeta) source(name string) string {
 	return sourceDefault
 }
 
-// runParameters lists every effective parameter. The proxy endpoint and
-// file URL are always entered at the prompt; credentials are never listed.
+// runParameters lists every effective parameter; credentials are never listed.
 func runParameters(cfg Config, d *Dialer, m *RunMeta) []Param {
 	p := func(name string, v any) Param { return Param{name, v, m.source(name)} }
-	prompted := func(name string, v any) Param { return Param{name, v, sourcePrompt} }
+	// The proxy endpoint and file URL have no default: a flag, else the prompt.
+	endpoint := func(name, flag string, v any) Param {
+		if m != nil && m.Flags[flag] {
+			return Param{name, v, sourceFlag}
+		}
+		return Param{name, v, sourcePrompt}
+	}
 	proto := p(fieldProtocol, d.protocol())
-	proxyHost, proxyPort := prompted("proxy_host", d.ep.ProxyHost), prompted("proxy_port", d.ep.ProxyPort)
+	proxyHost, proxyPort := endpoint("proxy_host", "proxy-host", d.ep.ProxyHost), endpoint("proxy_port", "proxy-port", d.ep.ProxyPort)
 	if d.direct {
 		// The mode decides the protocol; no proxy endpoint exists.
 		proto.Source = m.source(fieldDirect)
@@ -347,7 +352,7 @@ func runParameters(cfg Config, d *Dialer, m *RunMeta) []Param {
 		proto,
 		proxyHost,
 		proxyPort,
-		prompted("file_url", d.ep.DisplayURL),
+		endpoint("file_url", "file-url", d.ep.DisplayURL),
 		p(fieldClients, cfg.Clients),
 		p(fieldConns, cfg.ConnsPerClient),
 		p(fieldMbps, cfg.MbpsPerClient),

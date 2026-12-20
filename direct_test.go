@@ -203,11 +203,15 @@ func TestDirectControlRun(t *testing.T) {
 			t.Errorf("first lines %q", lines[:2])
 		}
 		for _, w := range []string{"proxy   none (direct control run to the file server)", "connection establishment (TCP only)",
-			"proxy reply (none: direct)", "one fresh direct connection to the file server", "STATUS: " + rep.Status} {
+			"proxy reply (none: direct)", "one fresh direct connection to the file server", "STATUS: " + rep.Status, "TCP connect to file server"} {
 			if !strings.Contains(text, w) {
 				t.Errorf("text lacks %q", w)
 			}
 		}
+		if strings.Contains(text, "TCP connect to gateway") {
+			t.Error("a direct run labels a latency row with the gateway")
+		}
+		showReport(t, text)
 		jp, tp, err := writeReports(t.TempDir(), rep)
 		if err != nil || !strings.HasSuffix(jp, "-3c-direct.json") || !strings.HasSuffix(tp, "-3c-direct.txt") {
 			t.Fatalf("report names %s %s %v", jp, tp, err)

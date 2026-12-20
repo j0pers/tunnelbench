@@ -404,9 +404,9 @@ func runRepeat(ctx context.Context, cfg Config, d *Dialer, meta RunMeta, stdout,
 		if first == nil {
 			first = rep
 		}
-		fmt.Fprint(stdout, "\n"+renderText(rep))
 		row := RepeatRow{Run: i, RunID: rep.Run.ID, Status: rep.Status, metrics: runKeyMetrics(rep)}
-		if jsonPath, txtPath, werr := writeWithFallback(cfg.ResultsDir, "report", stderr, func(dir string) (string, string, error) { return writeReports(dir, rep) }); werr != nil {
+		jsonPath, txtPath, werr := writeWithFallback(cfg.ResultsDir, "report", stderr, func(dir string) (string, string, error) { return writeReports(dir, rep) })
+		if werr != nil {
 			fmt.Fprintf(stderr, "error: writing report: %v\n", werr)
 			row.Error = "report not written: " + werr.Error()
 		} else {
@@ -414,8 +414,8 @@ func runRepeat(ctx context.Context, cfg Config, d *Dialer, meta RunMeta, stdout,
 			if filepath.Dir(jsonPath) != filepath.Clean(cfg.ResultsDir) {
 				row.Report = jsonPath // written to the fallback directory: keep where it is
 			}
-			fmt.Fprintf(stdout, "report saved: %s\n              %s\n", txtPath, jsonPath)
 		}
+		fmt.Fprint(stdout, "\n"+renderBrief(rep, txtPath))
 		rows = append(rows, row)
 		fmt.Fprintf(stdout, "=== repeat %d/%d: %s; %s ===\n", i, cfg.Repeat, rep.Status, keyMetricLine(rep))
 		if rep.Interrupted {

@@ -131,11 +131,11 @@ func TestE2EDefaultResultsDirIsWorkingDirectory(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("files in ./results: %d\n%s", len(files), out)
 	}
-	m := regexp.MustCompile(`report saved: (.+)\n\s+(\S.*)\n`).FindSubmatch(out)
+	m := regexp.MustCompile(`full report +(.+)\.txt \(and \.json\)\n`).FindSubmatch(out)
 	if m == nil {
 		t.Fatalf("no report paths in output\n%s", out)
 	}
-	for _, path := range []string{string(m[1]), string(m[2])} {
+	for _, path := range []string{string(m[1]) + ".txt", string(m[1]) + ".json"} {
 		got, err := os.Stat(path)
 		want, err2 := os.Stat(filepath.Join(cwd, "results", filepath.Base(path)))
 		if !filepath.IsAbs(path) || err != nil || err2 != nil || !os.SameFile(got, want) {
@@ -163,7 +163,7 @@ func TestE2ENoTerminalTakesFlagsAndEnvironment(t *testing.T) {
 				cmd = e2eCommand(t, p, fs.url("/file.bin"), "", dir, "--proxy-password-file", pf)
 			}
 			out, err := cmd.CombinedOutput()
-			if !bytes.Contains(out, []byte("preflight OK")) || !bytes.Contains(out, []byte("report saved")) {
+			if !bytes.Contains(out, []byte("preflight OK")) || !bytes.Contains(out, []byte("full report  ")) {
 				t.Fatalf("run did not complete (%v)\n%s", err, out)
 			}
 			reports, _ := filepath.Glob(filepath.Join(dir, "tunnelbench-*"))
@@ -212,7 +212,7 @@ func TestE2EPassingRunWritesSanitizedReports(t *testing.T) {
 		t.Fatalf("status %s %v, exit: %v\n%s", rep.Status, rep.Reasons, err, out)
 	}
 	assertNoSecrets(t, "stdout/stderr", out)
-	for _, want := range []string{"virtual customers          2", "total tunnels 4", "0.160 Mbit/s = 20000 B/s", "preflight OK", "STATUS: " + rep.Status, "report saved"} {
+	for _, want := range []string{"virtual customers          2", "total tunnels 4", "0.160 Mbit/s = 20000 B/s", "preflight OK", " " + rep.Status + ": ", "full report  "} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("output lacks %q", want)
 		}
@@ -266,7 +266,7 @@ func TestE2EInterruptWritesPartialIncompleteReport(t *testing.T) {
 		t.Fatalf("steady=%v exit=%v\n%s%s", steady, err, all.String(), stderr.String())
 	}
 	assertNoSecrets(t, "output", append(all.Bytes(), stderr.Bytes()...))
-	if !strings.Contains(all.String(), "STATUS: INCOMPLETE") {
+	if !strings.Contains(all.String(), "INCOMPLETE: the run was interrupted") {
 		t.Errorf("output lacks INCOMPLETE status:\n%s", all.String())
 	}
 	rep := readReportJSON(t, resultFiles(t, dir))
