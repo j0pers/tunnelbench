@@ -55,7 +55,10 @@ func run(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if cfg.ResultsDir == "" {
-		cfg.ResultsDir = defaultResultsDir()
+		cfg.ResultsDir = "results"
+	}
+	if abs, err := filepath.Abs(cfg.ResultsDir); err == nil { // so the saved paths are printed in full
+		cfg.ResultsDir = abs
 	}
 	// With the tunnel count fixed by flags, the host checks run before any
 	// prompt, so nobody types credentials into a run that cannot start.
@@ -211,17 +214,6 @@ func promptInputs(stdin *os.File, stdout, stderr io.Writer, cfg *Config, set map
 	cfg.Workload = in.Workload // the flag or the Workload answer
 	err = p.collectWorkload(cfg, set)
 	return in, p.asked, err
-}
-
-func defaultResultsDir() string {
-	exe, err := os.Executable()
-	if err == nil {
-		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-			exe = resolved
-		}
-		return filepath.Join(filepath.Dir(exe), "results")
-	}
-	return "results"
 }
 
 func printSummary(out io.Writer, cfg Config, d *Dialer) {

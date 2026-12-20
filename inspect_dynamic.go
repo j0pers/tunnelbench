@@ -720,6 +720,9 @@ func renderDiffMarkdown(d *DiffReport) string {
 // ---- writers and commands ----
 
 func writeInspect(dir, kind, role, host string, at time.Time, v any, md string) (jsonPath, mdPath string, err error) {
+	if abs, err := filepath.Abs(dir); err == nil { // the saved paths are printed in full
+		dir = abs
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", err
 	}

@@ -153,7 +153,7 @@ options:
   --duration D                 steady-state measurement period (default 20m, at most 168h)
   --startup D                  bounded startup period; tunnels open during its first 5/6 (default 30s, at most 1h)
   --progress-interval D        progress line interval (default 5s)
-  --results-dir DIR            report directory (default: results/ next to the binary)
+  --results-dir DIR            report directory (default: results/ in the current directory)
   --steps N1,N2,...            stepped load: cumulative client counts per step, strictly increasing, 2-20
                                steps (replaces --clients, --startup and --duration; flags only). Earlier
                                clients keep running; each step opens only its new clients' tunnels
