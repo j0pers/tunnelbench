@@ -7,7 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.2.0] - Unreleased
 
+### Added
+
+- Runs without a terminal, for CI: `--proxy-host`, `--proxy-port`, `--proxy-user` and `--file-url`,
+  with the password from the `TUNNELBENCH_PROXY_PASSWORD` environment variable or
+  `--proxy-password-file` (never a plain flag). A missing value stops the run with the list of
+  missing flags. On a terminal, only the values not given are asked.
+
 ### Changed
+
+- **Breaking:** without a terminal, standard input is no longer read: the five piped lines (host,
+  port, username, password, file URL) are replaced by the flags and the password sources above.
 
 - **Breaking:** reports are written to `results/` in the current directory by default, no longer
   next to the binary (after `go install` that was `~/go/bin/results`). Pass

@@ -66,6 +66,9 @@ tunnelbench --direct --clients 5 --duration 2m     # control run: straight to th
 tunnelbench --clients 5 --duration 2m              # the same load through the proxy
 ```
 
+In CI or a script, give everything as flags and the password in `TUNNELBENCH_PROXY_PASSWORD`:
+see [Running in CI](docs/usage.md#running-in-ci).
+
 On a terminal each run asks for what the flags did not give: mode, workload and protocol, then the
 proxy host, port, username, password (hidden) and the file URL, then the workload options (Enter
 accepts the default shown). A `--direct` run asks only for the file URL and the workload options;

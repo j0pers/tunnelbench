@@ -219,50 +219,68 @@ func TestWorkloadQuestionsThreeAttemptsNoEcho(t *testing.T) {
 	}
 }
 
-// Piped input: exactly the five connection lines are read; no protocol or
-// workload question is asked and nothing beyond line five is consumed.
-func TestPipedInputIsExactlyFiveLines(t *testing.T) {
-	five := strings.Join([]string{"gw.example.net", "20000", "user", "pass", "http://203.0.113.10/f.bin"}, "\n") + "\n"
-	src := strings.NewReader(five + "EXTRA-LINE\n")
+// Without a terminal nothing is asked and nothing is read: every value
+// comes from flags and the environment.
+func TestNoTerminalTakesFlagsAndReadsNothing(t *testing.T) {
+	given := connValues{"gw.example.net", "20000", "user", "pass", "http://203.0.113.10/f.bin"}
 	var out bytes.Buffer
-	p := &prompter{in: bufio.NewReader(src), out: &out}
+	p := &prompter{in: bufio.NewReader(strings.NewReader("STDIN-LINE\n")), out: &out, given: given}
 	in, err := p.collect()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg, set := defaultCfg(t, "--clients", "3")
-	if err := p.collectWorkload(&cfg, set); err != nil {
-		t.Fatal(err)
+	if err := p.collectWorkload(&cfg, set); err != nil || p.missingError() != nil {
+		t.Fatal(err, p.missingError())
 	}
-	if in.Protocol != protoHTTP || in.ProxyHost != "gw.example.net" || in.FileURL.Host != "203.0.113.10" {
+	if in.Protocol != protoHTTP || in.ProxyHost != "gw.example.net" || in.ProxyPort != 20000 || in.Password != "pass" || in.FileURL.Host != "203.0.113.10" {
 		t.Fatalf("inputs %+v", in)
 	}
-	want := "Proxy host: Proxy port for the selected protocol: Proxy username: Proxy password (hidden): Test file URL: "
-	if out.String() != want {
-		t.Fatalf("piped prompts %q, want %q", out.String(), want)
+	if out.Len() != 0 {
+		t.Fatalf("printed prompts %q", out.String())
 	}
-	rest, _ := io.ReadAll(p.in)
-	if string(rest) != "EXTRA-LINE\n" {
-		t.Fatalf("read past line five; left %q", rest)
+	if rest, _ := io.ReadAll(p.in); string(rest) != "STDIN-LINE\n" {
+		t.Fatalf("read standard input; left %q", rest)
 	}
 	if cfg.Clients != 3 || cfg.ConnsPerClient != defaultConnsPerClient {
-		t.Fatalf("piped config %+v", cfg)
+		t.Fatalf("config %+v", cfg)
 	}
-	// Without --clients, piped input still asks nothing and the final
-	// validation rejects the run.
-	cfg, set = defaultCfg(t)
-	p = &prompter{in: bufio.NewReader(strings.NewReader("")), out: &out}
-	if err := p.collectWorkload(&cfg, set); err != nil {
-		t.Fatal(err)
-	}
-	if err := cfg.validate(); err == nil || !strings.Contains(err.Error(), "--clients is required") {
-		t.Fatalf("piped without --clients: %v", err)
-	}
-	// --protocol skips the protocol question even on a terminal-less run.
-	p = &prompter{in: bufio.NewReader(strings.NewReader(five)), out: io.Discard, protocol: protoSOCKS5}
-	in, err = p.collect()
-	if err != nil || in.Protocol != protoSOCKS5 {
+	// --protocol applies without a terminal too.
+	p = &prompter{in: bufio.NewReader(strings.NewReader("")), out: io.Discard, protocol: protoSOCKS5, given: given}
+	if in, err = p.collect(); err != nil || in.Protocol != protoSOCKS5 {
 		t.Fatalf("--protocol socks5: %+v %v", in, err)
+	}
+}
+
+// Without a terminal, every missing value is listed by its flag in one
+// error, instead of a prompt that nobody can answer.
+func TestNoTerminalListsMissingFlags(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		given connValues
+		flags []string
+		want  string
+	}{
+		{"nothing", connValues{}, nil,
+			"missing: --proxy-host, --proxy-port, --proxy-user, TUNNELBENCH_PROXY_PASSWORD or --proxy-password-file, --file-url, --clients (see docs/usage.md#running-in-ci)"},
+		{"password only", connValues{"gw", "1", "u", "", "http://h/f"}, []string{"--clients", "2"},
+			"missing: TUNNELBENCH_PROXY_PASSWORD or --proxy-password-file ("},
+		{"direct", connValues{}, []string{"--direct", "--clients", "2"}, "missing: --file-url ("},
+	} {
+		cfg, set := defaultCfg(t, c.flags...)
+		p := &prompter{in: bufio.NewReader(strings.NewReader("")), out: io.Discard, given: c.given,
+			directSet: set[fieldDirect], direct: cfg.Direct, workloadSet: set[fieldWorkload], workload: cfg.Workload}
+		in, err := p.collect()
+		if err == nil {
+			cfg.Workload = in.Workload
+			err = p.collectWorkload(&cfg, set)
+		}
+		if err == nil {
+			err = p.missingError()
+		}
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "standard input is not a terminal") {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
 	}
 }
 

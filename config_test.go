@@ -96,10 +96,9 @@ func TestParseFlags(t *testing.T) {
 	}
 }
 
-func TestPromptsReadFieldsInOrderAndKeepSpecialCharacters(t *testing.T) {
-	input := strings.Join([]string{" gw.example.net ", "20000", testUser, testPass, "https://files.example.net:8443/bench/test-100MiB.bin?x=1#frag"}, "\n") + "\n"
-	var out bytes.Buffer
-	p := &prompter{in: bufio.NewReader(strings.NewReader(input)), out: &out}
+func TestFlagValuesKeepSpecialCharacters(t *testing.T) {
+	p := &prompter{in: bufio.NewReader(strings.NewReader("")), out: io.Discard,
+		given: connValues{" gw.example.net ", "20000", testUser, testPass, "https://files.example.net:8443/bench/test-100MiB.bin?x=1#frag"}}
 	in, err := p.collect()
 	if err != nil {
 		t.Fatal(err)
@@ -110,47 +109,38 @@ func TestPromptsReadFieldsInOrderAndKeepSpecialCharacters(t *testing.T) {
 	if in.FileURL.Host != "files.example.net:8443" || in.FileURL.Fragment != "" || in.FileURL.RequestURI() != "/bench/test-100MiB.bin?x=1" {
 		t.Fatalf("url parsed as %v", in.FileURL)
 	}
-	wantOrder := "Proxy host: Proxy port for the selected protocol: Proxy username: Proxy password (hidden): Test file URL: "
-	if out.String() != wantOrder {
-		t.Fatalf("prompt output %q, want %q", out.String(), wantOrder)
-	}
-	if strings.Contains(out.String(), testPass) {
-		t.Fatal("password echoed by prompter")
-	}
 	if got := displayURL(in.FileURL); strings.Contains(got, "x=1") || strings.Contains(got, "frag") {
 		t.Fatalf("display URL leaks query/fragment: %s", got)
 	}
 }
 
-func TestPromptsRejectMalformedInput(t *testing.T) {
+// Flag and environment values get the prompts' checks; errors name the
+// flag and never echo the value.
+func TestFlagValuesRejectMalformedInput(t *testing.T) {
 	valid := []string{"gw.example.net", "20000", "user", "pass", "http://203.0.113.10/f.bin"}
 	bad := []struct {
 		field int
 		value string
 	}{
-		{0, ""}, {0, "http://gw.example.net"}, {0, "gw.example.net:20000"}, {0, "user@gw"},
-		{1, "0"}, {1, "70000"}, {1, "abc"}, {1, ""},
-		{2, ""}, {2, "us:er"},
-		{3, ""},
+		{0, "http://gw.example.net"}, {0, "gw.example.net:20000"}, {0, "user@gw"},
+		{1, "0"}, {1, "70000"}, {1, "abc"},
+		{2, "us:er"},
+		{3, "secret\npw"},
 		{4, "ftp://host/f"}, {4, "http://"}, {4, "http://u:secretpw@host/f"}, {4, "host/f.bin"}, {4, "http://host:99999/f"},
 	}
+	flags := []string{"--proxy-host", "--proxy-port", "--proxy-user", missingPassword, "--file-url"}
 	for _, tc := range bad {
-		fields := append([]string(nil), valid...)
-		fields[tc.field] = tc.value
-		p := &prompter{in: bufio.NewReader(strings.NewReader(strings.Join(fields, "\n") + "\n")), out: io.Discard}
+		f := append([]string(nil), valid...)
+		f[tc.field] = tc.value
+		p := &prompter{in: bufio.NewReader(strings.NewReader("")), out: io.Discard, given: connValues{f[0], f[1], f[2], f[3], f[4]}}
 		_, err := p.collect()
 		if err == nil {
 			t.Errorf("field %d value %q accepted", tc.field, tc.value)
 			continue
 		}
-		if strings.Contains(err.Error(), "secretpw") {
-			t.Errorf("error echoes credentials: %v", err)
+		if !strings.Contains(err.Error(), flags[tc.field]) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("field %d: error %q must name %s and not echo the value", tc.field, err, flags[tc.field])
 		}
-	}
-	// Input ending early is an error, not a hang or a partial run.
-	p := &prompter{in: bufio.NewReader(strings.NewReader("gw\n20000\n")), out: io.Discard}
-	if _, err := p.collect(); !errors.Is(err, errInputEnded) {
-		t.Errorf("truncated input: %v", err)
 	}
 }
 

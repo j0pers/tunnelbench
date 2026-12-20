@@ -67,10 +67,10 @@ func e2eCommand(t *testing.T, p *testProxy, fileURL, pass, resultsDir string, ex
 		args = append(args, "--results-dir", resultsDir)
 	}
 	args = append(args, extra...)
-	cmd := exec.Command(binary(t), args...)
-	cmd.Stdin = strings.NewReader(strings.Join([]string{host, itoa(port), testUser, pass, fileURL}, "\n") + "\n")
+	args = append(args, "--proxy-host", host, "--proxy-port", itoa(port), "--proxy-user", testUser, "--file-url", fileURL)
+	cmd := exec.Command(binary(t), args...) // stdin is /dev/null: no terminal, nothing asked
 	// Environment proxy settings must be ignored by the explicit benchmark path.
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(os.Environ(), envPassword+"="+pass,
 		"HTTP_PROXY=http://127.0.0.1:1", "HTTPS_PROXY=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1",
 		"http_proxy=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "NO_PROXY=127.0.0.1")
 	return cmd
@@ -138,6 +138,57 @@ func TestE2EDefaultResultsDirIsWorkingDirectory(t *testing.T) {
 		if !filepath.IsAbs(path) || err != nil || err2 != nil || !os.SameFile(got, want) {
 			t.Errorf("printed path %q is not the absolute path of the file in ./results (%v, %v)", path, err, err2)
 		}
+	}
+}
+
+// CI mode: with no terminal, every value comes from flags and the password
+// from TUNNELBENCH_PROXY_PASSWORD or --proxy-password-file. The password
+// reaches no output: not the console, the reports, nor redact's public
+// copies and map.
+func TestE2ENoTerminalTakesFlagsAndEnvironment(t *testing.T) {
+	p := newTestProxy(t, testUser, testPass)
+	fs := newFileServer(t, 10<<20, false)
+	for _, source := range []string{"env", "file"} {
+		t.Run(source, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := e2eCommand(t, p, fs.url("/file.bin"), testPass, dir)
+			if source == "file" {
+				pf := filepath.Join(t.TempDir(), "password")
+				if err := os.WriteFile(pf, []byte(testPass+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				cmd = e2eCommand(t, p, fs.url("/file.bin"), "", dir, "--proxy-password-file", pf)
+			}
+			out, err := cmd.CombinedOutput()
+			if !bytes.Contains(out, []byte("preflight OK")) || !bytes.Contains(out, []byte("report saved")) {
+				t.Fatalf("run did not complete (%v)\n%s", err, out)
+			}
+			reports, _ := filepath.Glob(filepath.Join(dir, "tunnelbench-*"))
+			red, rerr := exec.Command(binary(t), append([]string{"redact", "--write-map"}, reports...)...).CombinedOutput()
+			files := resultFiles(t, dir)
+			if rerr != nil || files["redact-map.json"] == nil || len(files) != 5 {
+				t.Fatalf("redact: %v, files %d\n%s", rerr, len(files), red)
+			}
+			assertNoSecrets(t, "run output", out)
+			assertNoSecrets(t, "redact output", red)
+			for name, b := range files {
+				assertNoSecrets(t, name, b)
+			}
+		})
+	}
+}
+
+// CI mode: a missing value stops the run before any connection, naming
+// the flags to add, instead of waiting for an answer.
+func TestE2ENoTerminalMissingValuesFail(t *testing.T) {
+	cmd := exec.Command(binary(t), "--clients", "1", "--connections-per-client", "1", "--proxy-host", "127.0.0.1",
+		"--results-dir", t.TempDir())
+	cmd.Env = append(os.Environ(), envPassword+"=")
+	out, err := cmd.CombinedOutput()
+	var exitErr *exec.ExitError
+	want := "missing: --proxy-port, --proxy-user, TUNNELBENCH_PROXY_PASSWORD or --proxy-password-file, --file-url"
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != exitUsage || !bytes.Contains(out, []byte(want)) || bytes.Contains(out, []byte("preflight")) {
+		t.Fatalf("exit %v, want %d and %q\n%s", err, exitUsage, want, out)
 	}
 }
 
